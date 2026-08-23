@@ -209,7 +209,7 @@ type SocketLike = {
   onerror: ((event: unknown) => void) | null
 }
 
-type GameSocketErrorKind = 'parse' | 'close' | 'error'
+type GameSocketErrorKind = 'parse' | 'close' | 'error' | 'server'
 
 export type GameSocketErrorContext = {
   kind: GameSocketErrorKind
@@ -280,6 +280,7 @@ export class GameSocket {
   private readonly runtimeOptions: GameSocketRuntimeOptions
   private paintAnimationFrames = new Set<number>()
   private isInitialStateSync = true
+  private connectOnError?: (context: GameSocketErrorContext) => void
 
   constructor(runtimeOptions: GameSocketRuntimeOptions = {}) {
     this.runtimeOptions = runtimeOptions
@@ -306,6 +307,7 @@ export class GameSocket {
     })
 
     this.world = params.world
+    this.connectOnError = params.onError
     const socketUrl = resolveSocketUrl(params.socketUrl || this.runtimeOptions.socketUrl)
     const createSocket = this.runtimeOptions.webSocketFactory || ((url: string) => new WebSocket(url) as unknown as SocketLike)
     this.ws = createSocket(socketUrl + `?${query}`)
@@ -348,12 +350,9 @@ export class GameSocket {
   }
 
   private handleSocketError(context: GameSocketErrorContext, localOnError?: (context: GameSocketErrorContext) => void) {
-    if (localOnError) {
-      localOnError(context)
-      return
-    }
-    if (this.runtimeOptions.onError) {
-      this.runtimeOptions.onError(context)
+    const handler = localOnError ?? this.connectOnError ?? this.runtimeOptions.onError
+    if (handler) {
+      handler(context)
       return
     }
     window.alert(context.message)
@@ -826,6 +825,10 @@ export class GameSocket {
 
     if (msg.type === 'error') {
       console.error('[WS error]', msg.message)
+      this.handleSocketError({
+        kind: 'server',
+        message: msg.message || 'Server error',
+      })
     }
   }
 

@@ -7,8 +7,8 @@
     "name": "Bot match",
     "creating": "Starting…",
     "error": "Could not start a bot match",
-    "unavailable": "No free workers right now. Try again later.",
-    "available": "{n} free worker | {n} free workers",
+    "unavailable": "No free servers right now. Try again later.",
+    "available": "{n} free server | {n} free servers",
     "briefing": "Welcome to the player and umpire bot test.\nYour objective is to destroy the enemy force."
   },
   "joinRoom": "Join room",
@@ -788,7 +788,11 @@
     "ready_on": "Ready",
     "ready_disable": "Cancel Ready",
     "ready_off": "Set Ready",
-    "ready_count": "Ready: {ready} / {total}"
+    "ready_count": "Ready: {ready} / {total}",
+    "war_starts_in": "War starts in {time}",
+    "waiting_for_players": "Waiting for other players",
+    "war_ends_in": "Ends in {time}",
+    "disconnect_limit": "Ends {time} after disconnect"
   },
 
   "connections": {

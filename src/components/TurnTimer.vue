@@ -7,12 +7,20 @@ import {runTurnStep} from "@/engine/world/runTurnStep.ts";
 import {
   isAdminOrSpectatorTeam,
   isAdminTeam,
+  isEndStage,
   isPlanningStage,
   isRedOrBlueTeam,
   isTimeModifiersEnabled,
   isWarStage,
   isWeatherModifiersEnabled,
 } from "@/game/roomGuards.ts";
+import {
+  formatCountdown,
+  formatDuration,
+  remainingMs,
+  warEndDeadlineMs,
+  warStartDeadlineMs,
+} from "@/game/matchSchedule.ts";
 
 const { t } = useI18n()
 
@@ -30,6 +38,45 @@ const isLiveRunning = ref(false)
 const LIVE_TICK_MS = 1_000
 let liveLoopToken = 0
 let liveWaitTimeoutId: ReturnType<typeof window.setTimeout> | null = null
+const nowMs = ref(Date.now())
+let matchTickId: ReturnType<typeof window.setInterval> | null = null
+
+const matchSchedule = computed(() => {
+  nowMs.value
+  return window.ROOM_MATCH
+})
+const showMatchSchedule = computed(() => Boolean(matchSchedule.value) && !isEndStage())
+const warStartRemaining = computed(() => remainingMs(warStartDeadlineMs(matchSchedule.value ?? {}), nowMs.value))
+const warEndRemaining = computed(() => remainingMs(warEndDeadlineMs(matchSchedule.value ?? {}), nowMs.value))
+const disconnectLimit = computed(() => {
+  const seconds = matchSchedule.value?.human_disconnect_end_s
+  return seconds == null ? null : seconds * 1_000
+})
+const currentPlayerReady = computed(() => {
+  if (!isRedOrBlueTeam()) return false
+  const playerId = Number(window.PLAYER?.id)
+  if (!Number.isFinite(playerId) || playerId <= 0) return false
+  const team = window.PLAYER.team
+  return window.ROOM_WORLD.playerReadyStates.value.some(
+    (state) => state.user_id === playerId && state.team === team && state.is_ready
+  )
+})
+const matchCountdownLabel = computed(() => {
+  if (isPlanningStage() && warStartRemaining.value != null) {
+    if (currentPlayerReady.value) {
+      return t('turn_timer.waiting_for_players')
+    }
+    return t('turn_timer.war_starts_in', { time: formatCountdown(warStartRemaining.value) })
+  }
+  if (isWarStage() && warEndRemaining.value != null) {
+    return t('turn_timer.war_ends_in', { time: formatCountdown(warEndRemaining.value) })
+  }
+  return ''
+})
+const disconnectLabel = computed(() => {
+  if (disconnectLimit.value == null) return ''
+  return t('turn_timer.disconnect_limit', { time: formatDuration(disconnectLimit.value) })
+})
 
 /* ===== helpers ===== */
 
@@ -154,15 +201,6 @@ function onPlayClick() {
 }
 
 const readyStats = computed(() => window.ROOM_WORLD.getPlayerReadyStats())
-const currentPlayerReady = computed(() => {
-  if (!isRedOrBlueTeam()) return false
-  const playerId = Number(window.PLAYER?.id)
-  if (!Number.isFinite(playerId) || playerId <= 0) return false
-  const team = window.PLAYER.team
-  return window.ROOM_WORLD.playerReadyStates.value.some(
-    (state) => state.user_id === playerId && state.team === team && state.is_ready
-  )
-})
 
 function setReady(isReady: boolean) {
   if (!isPlanningStage() || !isRedOrBlueTeam()) return
@@ -205,9 +243,16 @@ function sync(data: {reason: string}) {
 onMounted(() => {
   window.ROOM_WORLD.events.on('changed', sync)
   sync({ reason: "init" })
+  matchTickId = window.setInterval(() => {
+    nowMs.value = Date.now()
+  }, 1_000)
 })
 onUnmounted(() => {
   window.ROOM_WORLD.events.off('changed', sync)
+  if (matchTickId != null) {
+    window.clearInterval(matchTickId)
+    matchTickId = null
+  }
 })
 </script>
 
@@ -268,6 +313,15 @@ onUnmounted(() => {
       </div>
     </div>
 
+    <div v-if="showMatchSchedule" class="match-schedule">
+      <div v-if="matchCountdownLabel" class="match-countdown">
+        {{ matchCountdownLabel }}
+      </div>
+      <div v-if="disconnectLabel" class="match-disconnect">
+        {{ disconnectLabel }}
+      </div>
+    </div>
+
     <div class="world-time-state">
       <span class="label" v-if="isTimeModifiersEnabled()">
         {{ t(`time.${timeOfDay}`) }}
@@ -284,7 +338,7 @@ onUnmounted(() => {
 
 <style scoped>
 .turn-timer {
-  width: 220px;
+  width: 260px;
   text-align: center;
 
   background: #020617cc;
@@ -420,6 +474,24 @@ button.disabled {
   color: #64748b;
   cursor: not-allowed;
   opacity: 0.6;
+}
+
+.match-schedule {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.match-countdown {
+  font-weight: 600;
+  color: #e2e8f0;
+}
+
+.match-disconnect {
+  font-size: 11px;
+  opacity: 0.75;
 }
 
 .world-time-state {

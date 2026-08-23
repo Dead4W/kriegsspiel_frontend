@@ -427,35 +427,31 @@ export class DeliveryCommand extends BaseCommand<
     return Math.max(0, Math.min(maxHp, hp))
   }
 
-  private applySpawnHpDeltaIfNeeded() {
-    if (this.state.hpDeltaApplied) return
+  private applyMessengerHpDelta(delta: number): boolean {
     const sourceUnitId = this.state.sourceUnitId
     const sourceUnit = sourceUnitId
       ? window.ROOM_WORLD.units.get(sourceUnitId)
       : null
-    if (!sourceUnit || !sourceUnit.alive) {
-      this.state.hpDeltaApplied = true
-      return
-    }
-    const messengerLogic = getMessengerLogicConfig()
-    sourceUnit.hp = this.clampHp(sourceUnit, sourceUnit.hp + messengerLogic.spawnHpDelta)
+    if (!sourceUnit || !sourceUnit.alive) return false
+    const nextHp = this.clampHp(sourceUnit, sourceUnit.hp + delta)
+    const appliedDelta = nextHp - sourceUnit.hp
+    sourceUnit.hp = nextHp
+    sourceUnit.offsetHpHistory(appliedDelta)
     sourceUnit.setDirty()
+    return true
+  }
+
+  private applySpawnHpDeltaIfNeeded() {
+    if (this.state.hpDeltaApplied) return
+    const messengerLogic = getMessengerLogicConfig()
+    this.applyMessengerHpDelta(messengerLogic.spawnHpDelta)
     this.state.hpDeltaApplied = true
   }
 
   private applyReturnHpDeltaIfNeeded() {
     if (this.state.returnHpApplied) return
-    const sourceUnitId = this.state.sourceUnitId
-    const sourceUnit = sourceUnitId
-      ? window.ROOM_WORLD.units.get(sourceUnitId)
-      : null
-    if (!sourceUnit || !sourceUnit.alive) {
-      this.state.returnHpApplied = true
-      return
-    }
     const messengerLogic = getMessengerLogicConfig()
-    sourceUnit.hp = this.clampHp(sourceUnit, sourceUnit.hp + messengerLogic.returnHpDelta)
-    sourceUnit.setDirty()
+    this.applyMessengerHpDelta(messengerLogic.returnHpDelta)
     this.state.returnHpApplied = true
   }
 

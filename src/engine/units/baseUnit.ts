@@ -53,6 +53,7 @@ import {
   anchorUnitHpHistory,
   hpLostOverSeconds,
   normalizeHpHistory,
+  offsetUnitHpHistory,
   readReportedHpLost5min,
   recordUnitHpHistory,
   worldTimeToMs,
@@ -500,6 +501,10 @@ export abstract class BaseUnit {
     recordUnitHpHistory(this, atMs)
   }
 
+  offsetHpHistory(delta: number) {
+    offsetUnitHpHistory(this, delta)
+  }
+
   getHpLostOverMinutes(minutes = HP_LOSS_WINDOW_SECONDS / 60, atMs?: number): number {
     if (!Array.isArray(this.hpHistory)) this.hpHistory = []
     const nowMs = atMs ?? worldTimeToMs(window.ROOM_WORLD?.time ?? '')
@@ -662,6 +667,22 @@ export abstract class BaseUnit {
 
   hasPendingRemoteFrames(): boolean {
     return this.remoteMoveFrames.length > 0
+  }
+
+  /**
+   * Jumps to the last queued remote frame. Headless clients have no renderer
+   * to walk the path, and a dirty flush must not republish the start point.
+   */
+  settleRemoteMoveFrames(): boolean {
+    if (!this.remoteMoveFrames.length) {
+      return false
+    }
+
+    const last = this.remoteMoveFrames[this.remoteMoveFrames.length - 1]!
+    this.rotateTowardsPoint(last.pos)
+    this.pos = { ...last.pos }
+    this.remoteMoveFrames = []
+    return true
   }
 
   syncRemoteMoveFrames(now = performance.now()): boolean {

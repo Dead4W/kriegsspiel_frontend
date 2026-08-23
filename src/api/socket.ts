@@ -19,6 +19,8 @@ import {
   isHistoricalPaintStroke,
   resolvePaintTimelineStart,
 } from "@/engine/world/paintPlayback.ts";
+import { applyRoomMatchSchedule, markWarStarted } from "@/game/matchSchedule.ts";
+import { prepareIncomingUnitUpdate } from "@/engine/world/remoteUnitIngest.ts";
 
 export type DirectViewUnitPacket = {
   unit: unitstate
@@ -33,7 +35,7 @@ export type EndResults = {
 }
 
 export type OutMessage =
-  | { type: 'room'; data: {ingame_time: string, stage: RoomGameStage, weather: Weather, options?: Record<string, unknown>, params?: Record<string, unknown>} & EndResults }
+  | { type: 'room'; data: {ingame_time: string, stage: RoomGameStage, weather: Weather, options?: Record<string, unknown>, params?: Record<string, unknown>, is_bot?: boolean, created_at?: string, war_started_at?: string | null, war_start_after_s?: number, war_end_after_s?: number, human_disconnect_end_s?: number} & EndResults }
   | { type: 'unit'; data: unitstate; frames?: MoveFrame[] }
   | { type: 'unit-remove'; data: uuid[] }
   | { type: 'paint_add'; data: PaintStroke }
@@ -561,24 +563,23 @@ export class GameSocket {
         void this.world.events.emit('received', m)
 
         if (m.type === 'unit') {
-          const mData = {...m.data};
-          if (m.frames && m.frames.length) {
-            const unit = this.world.units.get(mData.id);
-            if (unit) {
-              mData.pos = unit.pos;
-            }
-          }
+          const existing = this.world.units.get(m.data.id)
+          const { state, queueFrames } = prepareIncomingUnitUpdate(
+            m.data,
+            m.frames,
+            existing?.pos,
+          )
 
-          this.world.units.upsert(mData, 'remote');
+          this.world.units.upsert(state, 'remote');
 
 
-          if (m.frames && m.frames.length) {
-            const unit = this.world.units.get(mData.id)!
-            if (animatedUnitIds.has(mData.id)) {
-              unit.appendRemoteFrames(m.frames)
+          if (queueFrames) {
+            const unit = this.world.units.get(state.id)!
+            if (animatedUnitIds.has(state.id)) {
+              unit.appendRemoteFrames(queueFrames)
             } else {
-              unit.applyRemoteFrames(m.frames)
-              animatedUnitIds.add(mData.id)
+              unit.applyRemoteFrames(queueFrames)
+              animatedUnitIds.add(state.id)
             }
           }
         } else if (m.type === 'unit-remove') {
@@ -646,6 +647,7 @@ export class GameSocket {
           applyRoomParams(m.data.params)
           syncRoomSettingsFromParams(m.data.params)
           applyEndResults(m.data)
+          applyRoomMatchSchedule(m.data)
         } else if (m.type === 'room_params_update') {
           applyRoomParams(m.data)
           syncRoomSettingsFromParams(m.data)
@@ -665,7 +667,14 @@ export class GameSocket {
             (this.world.stage === RoomGameStage.PLANNING && stage === RoomGameStage.WAR)
             || (this.world.stage === RoomGameStage.WAR && stage === RoomGameStage.END)
           ) {
+            if (stage === RoomGameStage.WAR && !this.world.warStartedAt) {
+              this.world.warStartedAt = new Date().toISOString()
+              this.world.warStartedIngameTime = this.world.time
+            }
             this.world.stage = stage
+            if (stage === RoomGameStage.WAR) {
+              markWarStarted(this.world.warStartedAt ?? undefined)
+            }
             if (typeof m.data === 'object') {
               applyEndResults(m.data)
             }
@@ -677,24 +686,26 @@ export class GameSocket {
 
           const visibleDirectViewIds = new Set<string>()
           for (const packet of m.data) {
-            const nextUnitState = {...packet.unit}
-            const u = window.ROOM_WORLD.units.get(nextUnitState.id);
-            if (packet.frames && packet.frames.length > 0) {
-              nextUnitState.pos = u?.pos ?? packet.frames[0]!.pos
-            }
-            nextUnitState.directView = true
+            const existing = window.ROOM_WORLD.units.get(packet.unit.id)
+            const { state, queueFrames } = prepareIncomingUnitUpdate(
+              packet.unit,
+              packet.frames,
+              existing?.pos,
+              { missingPos: packet.frames?.[0]?.pos },
+            )
+            state.directView = true
             // Use the regular ingestion path for both new and existing units so
             // command-derived render state (such as futurePos) stays in sync.
-            window.ROOM_WORLD.units.upsert(nextUnitState, 'remote')
-            visibleDirectViewIds.add(nextUnitState.id)
-            if (packet.frames && packet.frames.length > 0) {
-              const targetUnit = window.ROOM_WORLD.units.get(nextUnitState.id)
+            window.ROOM_WORLD.units.upsert(state, 'remote')
+            visibleDirectViewIds.add(state.id)
+            if (queueFrames) {
+              const targetUnit = window.ROOM_WORLD.units.get(state.id)
               if (targetUnit) {
-                if (animatedUnitIds.has(nextUnitState.id)) {
-                  targetUnit.appendRemoteFrames(packet.frames)
+                if (animatedUnitIds.has(state.id)) {
+                  targetUnit.appendRemoteFrames(queueFrames)
                 } else {
-                  targetUnit.applyRemoteFrames(packet.frames)
-                  animatedUnitIds.add(nextUnitState.id)
+                  targetUnit.applyRemoteFrames(queueFrames)
+                  animatedUnitIds.add(state.id)
                 }
               }
             }

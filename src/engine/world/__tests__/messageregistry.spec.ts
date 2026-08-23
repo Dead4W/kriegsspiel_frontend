@@ -21,7 +21,10 @@ function makeMessage(overrides: Partial<ChatMessage> = {}): ChatMessage {
 }
 
 beforeEach(() => {
-  window.ROOM_WORLD = { stage: RoomGameStage.PLANNING } as typeof window.ROOM_WORLD;
+  window.ROOM_WORLD = {
+    stage: RoomGameStage.PLANNING,
+    time: "1882-06-12 09:00:00",
+  } as typeof window.ROOM_WORLD;
 });
 
 describe("orders that arrive before the war", () => {
@@ -30,6 +33,16 @@ describe("orders that arrive before the war", () => {
     messages.upsert(makeMessage(), "remote");
 
     expect(messages.getMessengerSpawnCandidates()).toEqual([]);
+  });
+
+  it("hands a remote planning order over immediately", () => {
+    const messages = new messageregistry();
+    messages.upsert(makeMessage(), "remote");
+
+    const message = messages.get("order-1");
+    expect(message?.delivered).toBe(true);
+    expect(message?.deliveryStatus).toBe("delivered");
+    expect(message?.delivered_at).toBe("1882-06-12 09:00:00");
   });
 
   it("queues a courier only after the war has begun", () => {

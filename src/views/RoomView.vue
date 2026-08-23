@@ -15,6 +15,7 @@ import {ROOM_SETTING_KEYS} from '@/enums/roomSettingsKeys'
 import {Team} from '@/enums/teamKeys'
 import {RoomStage} from '@/enums/roomStage'
 import type { RoomData } from '@/structures/room'
+import { applyRoomMatchSchedule } from '@/game/matchSchedule'
 
 /* ================== state ================== */
 
@@ -215,6 +216,10 @@ function applyRoomSettings(id: uuid, options?: Record<string, any>, params?: Rec
   window.ROOM_SETTINGS.uuid = id;
 }
 
+function applyMatchSchedule(data: RoomData) {
+  applyRoomMatchSchedule(data)
+}
+
 /* ================== room loading ================== */
 
 async function loadRoom() {
@@ -241,6 +246,7 @@ async function loadRoom() {
     const data = (await apiLoadRoom(uuid, key)) as RoomData
     roomData.value = data
     applyRoomSettings(uuid, data.options, data.params)
+    applyMatchSchedule(data)
 
     if (roomData.value!.team === Team.ADMIN) {
       stage.value = RoomStage.TEAM_SELECT

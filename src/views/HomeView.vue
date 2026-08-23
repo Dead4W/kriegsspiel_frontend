@@ -32,6 +32,7 @@ const updates = ref<{ date: string; items: string[] }[]>([])
 const updatesLoading = ref(false)
 const DISCORD_INVITE_URL = import.meta.env.VITE_DISCORD_INVITE_URL
 const DISCORD_WIDGET_BANNER_URL = import.meta.env.VITE_DISCORD_WIDGET_BANNER_URL
+const isDev = import.meta.env.DEV
 
 function parseUpdatesMarkdown(text: string): { date: string; items: string[] }[] {
   const result: { date: string; items: string[] }[] = []
@@ -184,6 +185,7 @@ async function fetchWorkersAvailable() {
 }
 
 function startWorkersPoll() {
+  if (!isDev) return
   void fetchWorkersAvailable()
   if (workersPoll) return
   workersPoll = setInterval(() => {
@@ -198,7 +200,7 @@ function stopWorkersPoll() {
 }
 
 async function playWithBot() {
-  if (!user.value || isCreatingBot.value || workersAvailable.value === false) return
+  if (!isDev || !user.value || isCreatingBot.value || workersAvailable.value === false) return
 
   isCreatingBot.value = true
   botError.value = ''
@@ -207,7 +209,6 @@ async function playWithBot() {
     const { data } = await api.put('/room/bot', {
       name: t('botRoom.name'),
       briefing: t('botRoom.briefing'),
-      frontend_origin: window.location.origin,
     })
 
     localStorage.setItem(`room_key_${data.uuid}`, data.blue_key)
@@ -360,30 +361,31 @@ function acceptCookies() {
       </div>
 
       <div class="actions">
-<!--        <div-->
-<!--          class="bot-action"-->
-<!--          :class="{-->
-<!--            'is-unavailable': workersAvailable === false,-->
-<!--            'is-available': workersAvailable === true,-->
-<!--          }"-->
-<!--        >-->
-<!--          <p v-if="workersAvailable === false" class="bot-status" role="status">-->
-<!--            <span class="bot-status__dot" aria-hidden="true"></span>-->
-<!--            <span>{{ t('botRoom.unavailable') }}</span>-->
-<!--          </p>-->
-<!--          <p v-else-if="workersFree" class="bot-status" role="status">-->
-<!--            <span class="bot-status__dot" aria-hidden="true"></span>-->
-<!--            <span>{{ t('botRoom.available', workersFree) }}</span>-->
-<!--          </p>-->
-<!--          <button-->
-<!--            class="bot"-->
-<!--            @click="playWithBot"-->
-<!--            :disabled="!user || isCreatingBot || workersAvailable === false"-->
-<!--            :title="workersAvailable === false ? t('botRoom.unavailable') : undefined"-->
-<!--          >-->
-<!--            {{ isCreatingBot ? t('botRoom.creating') : t('playWithBotBtn') }}-->
-<!--          </button>-->
-<!--        </div>-->
+        <div
+          v-if="isDev"
+          class="bot-action"
+          :class="{
+            'is-unavailable': workersAvailable === false,
+            'is-available': workersAvailable === true,
+          }"
+        >
+          <p v-if="workersAvailable === false" class="bot-status" role="status">
+            <span class="bot-status__dot" aria-hidden="true"></span>
+            <span>{{ t('botRoom.unavailable') }}</span>
+          </p>
+          <p v-else-if="workersFree" class="bot-status" role="status">
+            <span class="bot-status__dot" aria-hidden="true"></span>
+            <span>{{ t('botRoom.available', workersFree) }}</span>
+          </p>
+          <button
+            class="bot"
+            @click="playWithBot"
+            :disabled="!user || isCreatingBot || workersAvailable === false"
+            :title="workersAvailable === false ? t('botRoom.unavailable') : undefined"
+          >
+            {{ isCreatingBot ? t('botRoom.creating') : t('playWithBotBtn') }}
+          </button>
+        </div>
 
         <button
           class="primary"
@@ -401,7 +403,7 @@ function acceptCookies() {
         </router-link>
       </div>
 
-      <p v-if="botError && workersAvailable !== false" class="bot-error">{{ botError }}</p>
+      <p v-if="isDev && botError && workersAvailable !== false" class="bot-error">{{ botError }}</p>
 
       <div class="discord-widget-wrap">
         <a

@@ -1,6 +1,7 @@
 import {type ChatMessage, ChatMessageStatus} from "@/engine/types/chatMessage.ts";
 import type {uuid} from "@/engine";
 import {RoomGameStage} from "@/enums/roomStage.ts";
+import {sealPlanningOrder} from "@/engine/world/planningOrderDelivery.ts";
 
 function isOpenDeliveryStatus(
   status: ChatMessage["deliveryStatus"],
@@ -20,6 +21,8 @@ export class messageregistry {
       this.remoteMessagesSeen.add(item.id)
       if (window.ROOM_WORLD?.stage === RoomGameStage.WAR) {
         this.messengerSpawnCandidates.add(item.id)
+      } else if (window.ROOM_WORLD?.stage === RoomGameStage.PLANNING) {
+        sealPlanningOrder(item, window.ROOM_WORLD)
       }
     }
 

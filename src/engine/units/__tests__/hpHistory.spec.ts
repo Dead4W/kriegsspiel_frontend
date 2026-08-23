@@ -7,6 +7,7 @@ import {
   anchorUnitHpHistory,
   hpLostOverSeconds,
   interpolateHpAt,
+  offsetUnitHpHistory,
   pruneHpHistory,
   recordUnitHpHistory,
   upsertHpSample,
@@ -89,5 +90,22 @@ describe("hp history", () => {
     const history = [sample(0, 40)];
     upsertHpSample(history, 5 * MIN, 80);
     expect(hpLostOverSeconds(history, 80, 5 * MIN, HP_LOSS_WINDOW_SECONDS)).toBe(0);
+  });
+
+  it("hides messenger spawn/return HP from the 5-minute loss label", () => {
+    const unit = { hp: 100, hpHistory: [sample(0, 100)] };
+    unit.hp = 99;
+    offsetUnitHpHistory(unit, -1);
+    recordUnitHpHistory(unit, 1 * MIN);
+    expect(hpLostOverSeconds(unit.hpHistory, unit.hp, 1 * MIN, HP_LOSS_WINDOW_SECONDS)).toBe(0);
+
+    unit.hp = 80;
+    recordUnitHpHistory(unit, 2 * MIN);
+    expect(hpLostOverSeconds(unit.hpHistory, unit.hp, 2 * MIN, HP_LOSS_WINDOW_SECONDS)).toBe(19);
+
+    unit.hp = 81;
+    offsetUnitHpHistory(unit, 1);
+    recordUnitHpHistory(unit, 3 * MIN);
+    expect(hpLostOverSeconds(unit.hpHistory, unit.hp, 3 * MIN, HP_LOSS_WINDOW_SECONDS)).toBe(19);
   });
 });

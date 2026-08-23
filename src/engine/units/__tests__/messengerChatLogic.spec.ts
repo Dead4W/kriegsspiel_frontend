@@ -23,8 +23,10 @@ function makeMessage(overrides: Partial<ChatMessage> = {}): ChatMessage {
 
 beforeEach(() => {
   window.PLAYER = { name: "umpire", team: Team.ADMIN };
+  window.ROOM_MATCH = { war_started_at: "2026-08-18T08:10:00.000Z" };
   window.ROOM_WORLD = {
     stage: RoomGameStage.WAR,
+    warStartedAt: "2026-08-18T08:10:00.000Z",
     hasObjectNavMeshMap: () => true,
     units: {
       get: () => null,
@@ -46,6 +48,14 @@ describe("a courier for an incoming order", () => {
     expect(autoSpawnMessengerForIncomingOrder(makeMessage({
       delivered: false,
       deliveryStatus: "delivered",
+    }))).toBe(false);
+  });
+
+  it("is not created for an order written before the war started", () => {
+    expect(autoSpawnMessengerForIncomingOrder(makeMessage({
+      delivered: false,
+      deliveryStatus: "pending",
+      created_at: "2026-08-18T08:00:00.000Z",
     }))).toBe(false);
   });
 });

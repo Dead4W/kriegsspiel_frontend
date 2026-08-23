@@ -28,6 +28,11 @@ export type RoomData = {
   redResult?: Record<string, string>
   admin_id: number
   is_bot?: boolean
+  created_at?: string
+  war_started_at?: string | null
+  war_start_after_s?: number
+  war_end_after_s?: number
+  human_disconnect_end_s?: number
   options: Record<RoomSettingKey, any>
   params?: Record<string, any>
   resource_pack_id?: number | null

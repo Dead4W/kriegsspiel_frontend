@@ -6,6 +6,7 @@ import type {MoveFrame, vec2} from "@/engine/types.ts";
 import {buildVisionPolygon, pointInPolygon} from "@/engine/2d/render";
 import {Team} from "@/enums/teamKeys.ts";
 import {CHAIN_RANGE_METERS, collectChainLinkedUnitIds} from "@/engine/world/commandChain.ts";
+import {shouldInterpolateRemoteUnitMoves} from "@/engine/world/remoteUnitIngest.ts";
 
 export type UnitDirtyObject = {
   unit: unitstate,
@@ -105,7 +106,23 @@ export class unitregistry {
       || synced.pos.y !== current.pos.y
   }
 
+  /**
+   * Applies every pending remote path at once. Leaves the destination
+   * unsynced so the next dirty flush sends where the unit actually stands.
+   */
+  settleRemoteMoveFrames(): number {
+    let settled = 0
+    for (const unit of this.map.values()) {
+      if (!unit.settleRemoteMoveFrames()) continue
+      settled += 1
+    }
+    return settled
+  }
+
   getDirty(): UnitDirtyObject[] {
+    if (!shouldInterpolateRemoteUnitMoves()) {
+      this.settleRemoteMoveFrames()
+    }
     const list: UnitDirtyObject[] = []
     for (const u of this.map.values()) {
       const current = this.readSyncedState(u)

@@ -7,6 +7,7 @@ import { Messenger } from '@/engine/units/messenger.ts'
 import { DeliveryCommand } from '@/engine/units/commands/deliveryCommand.ts'
 import { buildMessengerRouteByNearestPoints } from '@/engine/units/messengerRoute.ts'
 import { hasEngineAuthority } from '@/engine/authority.ts'
+import { isPlanningEraOrder } from '@/engine/world/planningOrderDelivery.ts'
 
 type Point = { x: number; y: number }
 
@@ -335,6 +336,7 @@ export function autoSpawnMessengerForIncomingOrder(message: ChatMessage): boolea
   if (!hasEngineAuthority()) return false
   if (window.ROOM_WORLD.stage !== RoomGameStage.WAR) return false
   if (message.delivered || message.deliveryStatus === 'delivered') return false
+  if (isPlanningEraOrder(message)) return false
   if (!window.ROOM_WORLD.hasObjectNavMeshMap()) return false
   if (message.author_team === Team.ADMIN) return false
   if (message.deliveryStatus && message.deliveryStatus !== 'pending') return false

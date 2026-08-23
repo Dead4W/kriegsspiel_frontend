@@ -24,6 +24,8 @@ import {Team} from "@/enums/teamKeys.ts";
 import type {PlayerReadyInfo} from "@/engine/types/connectionTypes.ts";
 import type {DirectViewObjectState} from "@/engine/types/directViewObjects.ts";
 import { getActiveZoneCameraBounds, isPlanningTeamSpawnPointAllowed, isPointInsideActiveZone, isTeamSpawnAllowedForPlayer, isTeamUnitTypeSpawnAllowed } from '@/game/planningSpawns'
+import { markWarStarted } from '@/game/matchSchedule.ts'
+import { sealPlanningOrder } from '@/engine/world/planningOrderDelivery.ts'
 
 type worldevents = {
   changed: { reason: string }
@@ -184,6 +186,9 @@ export class world {
   private liveSecondFractionalCarry = 0
 
   stage: RoomGameStage = RoomGameStage.PLANNING;
+  /** Wall-clock ISO time of the local planning→war flip, when this client made it. */
+  warStartedAt: string | null = null;
+  warStartedIngameTime: string | null = null;
   roomMapUserId: number | null = null
 
   events = new emitter<worldevents>()
@@ -259,6 +264,9 @@ export class world {
   }
 
   addMessage(message: ChatMessage) {
+    if (this.stage === RoomGameStage.PLANNING) {
+      sealPlanningOrder(message, this)
+    }
     this.messages.upsert(message);
     this.events.emit('changed', { reason: 'chat' });
   }
@@ -877,6 +885,11 @@ export class world {
     const leavingPlanning = this.stage === RoomGameStage.PLANNING && stage === RoomGameStage.WAR
     this.stage = stage;
     if (leavingPlanning) {
+      if (!this.warStartedAt) {
+        this.warStartedAt = new Date().toISOString()
+        this.warStartedIngameTime = this.time
+      }
+      markWarStarted(this.warStartedAt)
       this.messages.forgetMessengerSpawnCandidates()
     }
     this.events.emit('api', { type: 'set_stage', data: stage});

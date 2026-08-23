@@ -2,6 +2,7 @@ import type {RoomSettingKey} from "@/enums/roomSettingsKeys.ts";
 import {world} from "@/engine";
 import type {ClientSettingKey} from "@/enums/clientSettingsKeys.ts";
 import type {PlayerInfo} from "@/enums/playerInfo.ts";
+import type {RoomMatchSchedule} from "@/game/matchSchedule.ts";
 
 type RoomSettingsWindowState = Partial<Record<RoomSettingKey, any>> & {
   teamBriefing?: Record<string, string>
@@ -12,6 +13,8 @@ type RoomSettingsWindowState = Partial<Record<RoomSettingKey, any>> & {
 
 declare global {
   interface Window {
+    __BOT_NODE_WINDOW__?: boolean
+    __UMP_NODE_WINDOW__?: boolean
     env: Record<string, string | undefined>
     ROOM_SETTINGS: RoomSettingsWindowState
     ROOM_PARAMS: Record<string, any>
@@ -29,5 +32,6 @@ declare global {
       blue_key: string,
     }
     RESOURCEPACK: any
+    ROOM_MATCH?: RoomMatchSchedule
   }
 }

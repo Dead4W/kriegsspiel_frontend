@@ -157,3 +157,18 @@ export function recordUnitHpHistory(
   upsertHpSample(unit.hpHistory, atMs, unit.hp)
   pruneHpHistory(unit.hpHistory, atMs, windowSeconds)
 }
+
+/**
+ * Shifts stored HP by the same amount as a non-combat change (messenger
+ * spawn/return). Combat loss stays visible; the administrative delta does not.
+ */
+export function offsetUnitHpHistory(
+  unit: { hpHistory: UnitHpHistorySample[] },
+  delta: number,
+): void {
+  if (!Number.isFinite(delta) || delta === 0) return
+  if (!Array.isArray(unit.hpHistory)) unit.hpHistory = []
+  for (const sample of unit.hpHistory) {
+    sample.hp += delta
+  }
+}

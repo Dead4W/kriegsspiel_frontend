@@ -25,6 +25,7 @@ import { buildForestMap } from '@/engine/assets/mapforest.ts'
 import { preloadTextures } from '@/engine/assets/textures.ts'
 import { loadResourcePack } from '@/engine/assets/resourcepack.ts'
 import { toProxyAssetUrl } from '@/engine/assets/proxy.ts'
+import { applyRoomMatchSchedule } from '@/game/matchSchedule'
 
 const props = defineProps<{
   room: RoomData
@@ -857,6 +858,7 @@ async function initWorld(room: RoomData) {
   if (room.stage) {
     w.stage = room.stage
   }
+  applyRoomMatchSchedule(room)
   if (room.weather) {
     w.weather.value = room.weather
     w.newWeather.value = room.weather

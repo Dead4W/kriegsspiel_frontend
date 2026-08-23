@@ -61,3 +61,9 @@ export function isFatigueEnabled(): boolean {
 export function isPlayerRoomMapEnabled(): boolean {
   return isRoomSettingEnabled(ROOM_SETTING_KEYS.IS_PLAYER_ROOM_MAP);
 }
+
+export function isSharedPlanningRoomEnabled(): boolean {
+  return isPlayerRoomMapEnabled()
+    && isRoomSettingEnabled(ROOM_SETTING_KEYS.SHARED_PLANNING_ROOM)
+    && isPlanningStage();
+}

@@ -15,6 +15,7 @@ export interface RoomSetting<T = boolean | string> {
   placeholderI18n?: string
   level: RoomSettingLevel
   default: T
+  dependsOn?: RoomSettingKey
 }
 
 /**
@@ -88,6 +89,15 @@ export const ROOM_SETTINGS: readonly RoomSetting[] = [
     level: 'stable',
     default: false,
   },
+  {
+    key: ROOM_SETTING_KEYS.SHARED_PLANNING_ROOM,
+    type: 'boolean',
+    i18nLabel: 'settings.sharedPlanningRoom.label',
+    i18nDescription: 'settings.sharedPlanningRoom.description',
+    level: 'stable',
+    default: true,
+    dependsOn: ROOM_SETTING_KEYS.IS_PLAYER_ROOM_MAP,
+  },
 
   // === beta ===
   {
@@ -114,4 +124,20 @@ export function createDefaultRoomSettings(): RoomSettingsState {
   return Object.fromEntries(
     ROOM_SETTINGS.map(setting => [setting.key, setting.default])
   ) as RoomSettingsState
+}
+
+export function isRoomSettingVisible(
+  setting: RoomSetting,
+  values: Partial<Record<RoomSettingKey, unknown>>,
+): boolean {
+  if (!setting.dependsOn) {
+    return true
+  }
+  return Boolean(values[setting.dependsOn])
+}
+
+export function visibleRoomSettings(
+  values: Partial<Record<RoomSettingKey, unknown>>,
+): RoomSetting[] {
+  return ROOM_SETTINGS.filter(setting => isRoomSettingVisible(setting, values))
 }

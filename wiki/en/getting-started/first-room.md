@@ -53,6 +53,7 @@ For `Custom map`:
 ### Map and logistics
 
 - **Personal player maps** - each player has their own board. If the Red side has more than one player, they will have different tokens, chat, and context. A player only sees and updates their own board.
+- **Shared room during planning** - appears only when personal player maps are on. During the planning stage, teammates share units, chat, and map marks. After the war starts, each personal board is isolated again.
 - **Ammo is not infinite** (`BETA`) - units have limited ammunition.
 
 ## How to invite friends

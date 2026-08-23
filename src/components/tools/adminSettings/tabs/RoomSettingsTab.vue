@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ROOM_SETTINGS } from '@/game/roomSettings'
+import { visibleRoomSettings } from '@/game/roomSettings'
 
 type RoomRuleSetting = {
   key: string
@@ -9,6 +9,7 @@ type RoomRuleSetting = {
   description?: string
   type: 'boolean' | 'string'
   value: unknown
+  nested: boolean
 }
 
 const { t } = useI18n()
@@ -18,12 +19,13 @@ const roomSettingsRef = computed<Record<string, unknown>>(
 )
 
 const roomRulesSettings = computed<RoomRuleSetting[]>(() =>
-  ROOM_SETTINGS.map((setting) => ({
+  visibleRoomSettings(roomSettingsRef.value).map((setting) => ({
     key: setting.key,
     label: t(setting.i18nLabel),
     description: setting.i18nDescription ? t(setting.i18nDescription) : '',
     type: setting.type,
     value: roomSettingsRef.value[setting.key],
+    nested: Boolean(setting.dependsOn),
   }))
 )
 
@@ -47,6 +49,7 @@ function displayReadonlyValue(value: unknown) {
         v-for="setting in roomRulesSettings"
         :key="setting.key"
         class="readonly-setting"
+        :class="{ nested: setting.nested }"
       >
         <div v-if="setting.type === 'boolean'" class="readonly-bool">
           <div class="readonly-meta">
@@ -98,6 +101,12 @@ function displayReadonlyValue(value: unknown) {
 
 .readonly-setting + .readonly-setting {
   margin-top: 8px;
+}
+
+.readonly-setting.nested {
+  margin-left: 12px;
+  padding-left: 10px;
+  border-left: 2px solid #334155;
 }
 
 .readonly-bool {

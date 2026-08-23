@@ -10,6 +10,7 @@ export const ROOM_SETTING_KEYS = {
   GENERAL_VISION_UPDATE: 'generalVisionUpdate',
   AUTO_STATS_UPDATE: 'autoStatsUpdate',
   IS_PLAYER_ROOM_MAP: 'isPlayerRoomMap',
+  SHARED_PLANNING_ROOM: 'sharedPlanningRoom',
 
   TIME_MODIFIERS: 'timeModifiers',
   WEATHER_MODIFIERS: 'weatherModifiers',

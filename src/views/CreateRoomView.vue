@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ROOM_SETTINGS } from '@/game/roomSettings'
+import { ROOM_SETTINGS, visibleRoomSettings } from '@/game/roomSettings'
 import api from '@/api/client'
 import { ROOM_SETTING_KEYS } from '@/enums/roomSettingsKeys.ts'
 
@@ -94,6 +94,8 @@ const isObjectMapPairValid = computed(() => {
   return hasCustomObjectMapUrl.value === hasCustomObjectMapMetaUrl.value
 })
 
+const visibleSettings = computed(() => visibleRoomSettings(settings.value))
+
 const selectedTemplate = computed(() => {
   return savedTemplates.value.find(template => template.id === selectedTemplateId.value) || null
 })
@@ -184,9 +186,13 @@ async function createRoom() {
 
   isCreating.value = true
   templateError.value = ''
+  const nextSettings = { ...settings.value }
+  if (!nextSettings[ROOM_SETTING_KEYS.IS_PLAYER_ROOM_MAP]) {
+    nextSettings[ROOM_SETTING_KEYS.SHARED_PLANNING_ROOM] = false
+  }
   const payload = {
     name: roomName.value.trim(),
-    options: settings.value,
+    options: nextSettings,
     time: gameDate.value,
     resource_pack_public_id: nextPublicId,
   }
@@ -414,10 +420,10 @@ onMounted(async () => {
           </div>
 
           <div
-            v-for="setting in ROOM_SETTINGS"
+            v-for="setting in visibleSettings"
             :key="setting.key"
             class="setting"
-            :class="[setting.level, setting.type]"
+            :class="[setting.level, setting.type, { nested: !!setting.dependsOn }]"
           >
             <!-- Boolean -->
             <label v-if="setting.type === 'boolean'" class="checkbox">
@@ -649,6 +655,12 @@ label {
   padding: 1rem;
   border-radius: var(--radius-sm);
   margin-bottom: 1.5rem;
+}
+
+.setting.nested {
+  margin-left: 1.6rem;
+  padding-left: 0.8rem;
+  border-left: 2px solid var(--panel-border);
 }
 
 .checkbox {

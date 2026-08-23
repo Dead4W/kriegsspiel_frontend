@@ -42,8 +42,12 @@ export class unitregistry {
   upsert(state: unitstate, source: 'local' | 'remote' = 'local'): BaseUnit {
     const existing = this.map.get(state.id)
     if (existing) {
+      const preservedAuthor = existing.roomMapUserId
       const { periodicBatch, triggers, aiTriggers, ...rest } = state
       Object.assign(existing, rest)
+      if (preservedAuthor > 0) {
+        existing.roomMapUserId = preservedAuthor
+      }
       existing.setTriggers(readUnitTriggerStates({ triggers, aiTriggers, periodicBatch }))
       if (!Array.isArray(existing.hpHistory)) existing.hpHistory = []
       existing.hpLost5min = typeof existing.hpLost5min === 'number' && Number.isFinite(existing.hpLost5min)

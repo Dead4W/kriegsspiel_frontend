@@ -1,3 +1,10 @@
+[2026-12-18]
+- DirectView - a new order replaces the whole command queue, including wait; an empty order stops the unit
+- DirectView - surrendered units and messengers ignore direct-view orders
+- Combat - direct fire at a unit outside direct view deals 30% damage; artillery area fire is unchanged
+- Combat - auto-attack returns fire at enemies shooting this unit even when they are unseen, if they are in range
+- Messenger - hand the same order to every pending recipient within 500m instead of chaining through friendly units
+
 [2026-08-18]
 - UI - Show unit damage for 5m
 - Objects Map - Updated objects map for Essex with many fixes

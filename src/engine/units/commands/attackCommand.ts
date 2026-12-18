@@ -16,6 +16,9 @@ import { getInaccuracyAbility } from "@/engine/resourcePack/abilities.ts";
 import { getUnitBoolParam, getUnitNumberParam, getUnitStringArrayParam } from "@/engine/resourcePack/units.ts";
 import {clamp} from "@/engine/math.ts";
 
+/** Direct fire at a unit this attacker cannot see. Artillery area fire is unchanged. */
+export const NO_DIRECT_VIEW_DAMAGE_MULTIPLIER = 0.3
+
 export interface AttackCommandState {
   targets: uuid[]
   damageModifier: number
@@ -83,6 +86,10 @@ export class AttackCommand extends BaseCommand<
       if (targets.length === 0) return;
       baseDmg /= targets.length;
     }
+
+    const visibleTargetIds = isInaccuracyFire
+      ? null
+      : new Set(window.ROOM_WORLD.units.getDirectView(unit).map((other) => other.id))
 
     for (const target of targets) {
       let unitDmg = baseDmg
@@ -159,6 +166,12 @@ export class AttackCommand extends BaseCommand<
             `height(${(unit.height ?? 0)}→${(target.height ?? 0)})×${heightModifier.toFixed(2)}`
           )
         }
+      }
+
+      /* ===== Нет прямой видимости ===== */
+      if (visibleTargetIds && !visibleTargetIds.has(target.id)) {
+        unitDmg *= NO_DIRECT_VIEW_DAMAGE_MULTIPLIER
+        formula.push(`noDirectView(${NO_DIRECT_VIEW_DAMAGE_MULTIPLIER.toFixed(2)})`)
       }
 
       /* ===== Применение урона ===== */

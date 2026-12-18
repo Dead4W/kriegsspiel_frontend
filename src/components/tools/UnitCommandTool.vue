@@ -16,6 +16,7 @@ import { onUnitCommandRequest, type UnitCommandRequest } from '@/engine/2d/input
 import HotkeyTag from '@/components/ui/HotkeyTag.vue'
 import { isAdminTeam } from "@/game/roomGuards.ts";
 import { canPlayerUseDirectViewOrder, getUnitsEligibleForDirectViewOrder } from "@/engine/units/directViewOrderRules.ts";
+import { applyDirectViewSendOrder } from "@/engine/units/directViewSendOrder.ts";
 
 const props = defineProps<{
   units: BaseUnit[]
@@ -116,14 +117,7 @@ function clearCommands() {
   if (canUseDirectViewOrder.value) {
     const eligibleUnits = getUnitsEligibleForDirectViewOrder(props.units)
     for (const u of eligibleUnits) {
-      const nonDirectViewCommands = u
-        .getCommands()
-        .filter(command => (
-          command.type !== UnitCommandTypes.Move
-          && command.type !== UnitCommandTypes.Attack
-        ))
-      u.manualEnvironment = null
-      u.setCommands(nonDirectViewCommands)
+      if (!applyDirectViewSendOrder(u, [])) continue
       window.ROOM_WORLD.events.emit("api", {
         type: "direct_view_send_order",
         team: window.PLAYER.team as any,

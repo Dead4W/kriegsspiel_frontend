@@ -20,6 +20,7 @@ import {
   getUnitsEligibleForDirectViewOrder,
   isPlayerDirectViewOrderContext
 } from "@/engine/units/directViewOrderRules";
+import { applyDirectViewSendOrder } from "@/engine/units/directViewSendOrder";
 import type { MoveMode, MovePlanItem, MoveRoutePoint } from "./types";
 import { compactMovePlanOrder } from "./movePlan";
 import { isPointInsideActiveZone } from "@/game/planningSpawns";
@@ -161,29 +162,22 @@ export function applyMoveOrder(options: ApplyMoveOrderOptions): void {
   for (const unit of unitsToApplyOrder) {
     const commands = newCommands.get(unit.id);
     if (!commands) continue;
-    unit.manualEnvironment = null;
+    const commandStates = commands.map((command) => command.getState() as commandstate);
     if (shouldReplaceMoveCommands) {
-      const nonMoveCommands = unit
-        .getCommands()
-        .filter((command) => command.type !== UnitCommandTypes.Move);
-      unit.setCommands([...nonMoveCommands, ...commands]);
+      if (!applyDirectViewSendOrder(unit, commandStates)) continue;
     } else {
+      unit.manualEnvironment = null;
       for (const command of commands) {
         unit.addCommand(command.getState());
       }
     }
     unit.setDirty();
-  }
 
-  if (!shouldSendDirectViewOrder) return;
-  for (const selectedUnit of unitsToApplyOrder) {
-    const moveCommands = (newCommands.get(selectedUnit.id) ?? [])
-      .map((command) => command.getState() as commandstate)
-      .filter((command) => command.type === UnitCommandTypes.Move);
+    if (!shouldSendDirectViewOrder) continue;
     emitDirectViewOrder({
       team: playerTeam,
-      unitId: selectedUnit.id,
-      commands: moveCommands,
+      unitId: unit.id,
+      commands: commandStates.filter((command) => command.type === UnitCommandTypes.Move),
     });
   }
 }

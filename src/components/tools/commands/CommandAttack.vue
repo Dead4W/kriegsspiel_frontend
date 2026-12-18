@@ -25,6 +25,7 @@ import {
   getUnitsEligibleForDirectViewOrder,
   isPlayerDirectViewOrderContext,
 } from "@/engine/units/directViewOrderRules";
+import { applyDirectViewSendOrder } from "@/engine/units/directViewSendOrder";
 import { UnitCommandTypes } from "@/engine/units/enums/UnitCommandTypes";
 import { CommandStatus } from "@/engine/units/commands/baseCommand";
 
@@ -122,28 +123,21 @@ function confirm() {
 
   const nextDamageModifier = isAdmin.value ? damageModifier.value : 1.0
   const nextRadiusModifier = isAdmin.value ? radiusModifier.value : 1.0
-  applyAttackOrder({
-    attackers: unitsToApply,
-    targets: targets.value,
-    damageModifier: nextDamageModifier,
-    radiusModifier: nextRadiusModifier,
-    abilities: selectedAbilities.value,
-    inaccuracyPoint: inaccuracyPoint.value?.pos ?? null,
-  })
   const shouldSendDirectViewOrder = canPlayerUseDirectViewOrder(unitsToApply)
+  const attackCommand: commandstate = {
+    type: UnitCommandTypes.Attack,
+    status: CommandStatus.Pending,
+    state: {
+      targets: targets.value.map((target) => target.id),
+      damageModifier: nextDamageModifier,
+      radiusModifier: nextRadiusModifier,
+      abilities: selectedAbilities.value,
+      inaccuracyPoint: inaccuracyPoint.value?.pos ?? null,
+    },
+  }
   if (shouldSendDirectViewOrder) {
     for (const unit of unitsToApply) {
-      const attackCommand: commandstate = {
-        type: UnitCommandTypes.Attack,
-        status: CommandStatus.Pending,
-        state: {
-          targets: targets.value.map((target) => target.id),
-          damageModifier: 1.0,
-          radiusModifier: 1.0,
-          abilities: selectedAbilities.value,
-          inaccuracyPoint: inaccuracyPoint.value?.pos ?? null,
-        },
-      }
+      if (!applyDirectViewSendOrder(unit, [attackCommand])) continue
       window.ROOM_WORLD.events.emit("api", {
         type: "direct_view_send_order",
         team: window.PLAYER.team as any,
@@ -153,6 +147,15 @@ function confirm() {
         },
       })
     }
+  } else {
+    applyAttackOrder({
+      attackers: unitsToApply,
+      targets: targets.value,
+      damageModifier: nextDamageModifier,
+      radiusModifier: nextRadiusModifier,
+      abilities: selectedAbilities.value,
+      inaccuracyPoint: inaccuracyPoint.value?.pos ?? null,
+    })
   }
 
   attackers.value = []

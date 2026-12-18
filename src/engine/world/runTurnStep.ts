@@ -5,6 +5,10 @@ import {
   hasAutoBridgeFormation,
 } from "@/engine/units/autoEnvironment.ts";
 import { AttackCommand, type AttackCommandState } from "@/engine/units/commands/attackCommand.ts";
+import {
+  incomingDirectFireByTarget,
+  withReturnFireTargets,
+} from "@/engine/units/autoAttackTargets.ts";
 import { type MoveCommandState } from "@/engine/units/commands/moveCommand.ts"; 
 import type { vec2 } from "@/engine/types.ts";
 import { BaseUnit } from "@/engine/units/baseUnit.ts";
@@ -325,6 +329,7 @@ export function processUnitCommands(worldInstance: world, dt: number) {
     applyAutoEnvironment(unit, isMovingNow ? "moving" : "standing");
   }
   syncFormationMoveSpeedByOrder(units, worldInstance);
+  const incomingDirectFire = incomingDirectFireByTarget(worldInstance, units);
 
   for (const unit of units) {
     if (!unit.alive) continue;
@@ -344,7 +349,12 @@ export function processUnitCommands(worldInstance: world, dt: number) {
       if (!hasInaccuracyAttack) {
         commands = commands.filter((c) => c.type !== UnitCommandTypes.Attack);
         const attackCommand = new AttackCommand({
-          targets: directEnemyVision.map((u) => u.id),
+          targets: withReturnFireTargets(
+            unit,
+            directEnemyVision.map((u) => u.id),
+            incomingDirectFire.get(unit.id),
+            worldInstance,
+          ),
           damageModifier: 1,
           abilities: [],
           inaccuracyPoint: null,

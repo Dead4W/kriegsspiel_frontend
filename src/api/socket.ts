@@ -1,4 +1,4 @@
-import {type commandstate, type unitstate, unitType, type uuid} from '@/engine/units/types'
+import {type commandstate, type unitstate, type uuid} from '@/engine/units/types'
 import type {MoveFrame} from '@/engine/types.ts'
 import {world} from '@/engine/world/world.ts'
 import {createRafInterval} from "@/engine/util.ts";
@@ -13,7 +13,7 @@ import type {vec2} from "@/engine/types.ts";
 import type {Weather} from "@/engine/resourcePack/weather.ts";
 import type {ConnectionInfo} from "@/engine/types/connectionTypes.ts";
 import type {DirectViewObjectState} from "@/engine/types/directViewObjects.ts";
-import {createUnitCommand} from "@/engine/units/commands";
+import { applyDirectViewSendOrder } from "@/engine/units/directViewSendOrder.ts";
 import {
   getPaintPlaybackTime,
   isHistoricalPaintStroke,
@@ -724,37 +724,11 @@ export class GameSocket {
           if (!unitId) continue
           const unit = this.world.units.get(unitId)
           if (!unit) continue
-          if (unit.type === unitType.MESSENGER) continue
 
-          const incomingCommands = Array.isArray(m.data?.commands)
-            ? m.data.commands
-            : []
-          const directViewManagedTypes = new Set(['move', 'attack'])
-          const incomingCommandTypes = new Set(
-            incomingCommands
-              .map((cmd) => (cmd as { type?: unknown })?.type)
-              .filter((type): type is string => (
-                typeof type === 'string'
-                && directViewManagedTypes.has(type)
-              ))
+          applyDirectViewSendOrder(
+            unit,
+            Array.isArray(m.data?.commands) ? m.data.commands : [],
           )
-          const preservedCommands = unit
-            .getCommands()
-            .filter((cmd) => {
-              // Empty direct-view payload means "clear player orders".
-              if (!incomingCommandTypes.size) {
-                return !directViewManagedTypes.has(cmd.type)
-              }
-              return !incomingCommandTypes.has(cmd.type)
-            })
-          const nextIncomingCommands = incomingCommands
-            .filter((cmd): cmd is commandstate => {
-              const type = (cmd as { type?: unknown })?.type
-              return type === 'move' || type === 'attack'
-            })
-            .map((cmd) => createUnitCommand(cmd))
-          unit.manualEnvironment = null
-          unit.setCommands([...preservedCommands, ...nextIncomingCommands])
         } else if (m.type === 'weather') {
           window.ROOM_WORLD.weather.value = m.data
           window.ROOM_WORLD.newWeather.value = m.data

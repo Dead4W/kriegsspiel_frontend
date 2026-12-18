@@ -50,7 +50,12 @@ export class DeliveryCommand extends BaseCommand<
   UnitCommandTypes.Delivery,
   DeliveryCommandState
 > {
-  private static readonly DELIVERY_RANGE_METERS = 50;
+  // Ride up to a recipient, then hand the same order to every pending target
+  // inside the batch radius so a clustered formation is not visited one by one.
+  static get DELIVERY_RANGE_METERS(): number {
+    return BaseUnit.COLLISION_RANGE_METERS * 2;
+  }
+  static readonly DELIVERY_BATCH_RADIUS_METERS = 500;
   private static readonly ENEMY_THREAT_RADIUS_METERS = 1000;
   private static readonly MAX_ENEMY_SIGHTINGS = 24;
   private static readonly OUTBOUND_TRACE_MAX_POINTS = 1200;
@@ -65,8 +70,16 @@ export class DeliveryCommand extends BaseCommand<
     super()
   }
 
+  private metersToPixels(meters: number): number {
+    return meters / window.ROOM_WORLD.map.metersPerPixel;
+  }
+
   private getDeliveryRange(): number {
-    return DeliveryCommand.DELIVERY_RANGE_METERS / window.ROOM_WORLD.map.metersPerPixel;
+    return this.metersToPixels(DeliveryCommand.DELIVERY_RANGE_METERS);
+  }
+
+  private getDeliveryBatchRange(): number {
+    return this.metersToPixels(DeliveryCommand.DELIVERY_BATCH_RADIUS_METERS);
   }
 
   private distanceTo(unit: BaseUnit, target: BaseUnit): number {
@@ -709,34 +722,21 @@ export class DeliveryCommand extends BaseCommand<
   }
 
   private canDeliverAnyPendingTargetNow(unit: BaseUnit): boolean {
-    return this.getChainReachableTargetIds(unit, false).size > 0
+    return this.getPendingTargetsWithin(unit, this.getDeliveryRange()).size > 0
   }
 
-  private getChainReachableTargetIds(unit: BaseUnit, ignoreRange: boolean): Set<uuid> {
-    const pendingTargetIds = new Set(this.getPendingTargetIds())
-    if (ignoreRange) return pendingTargetIds
-
-    const chainRange = this.getDeliveryRange()
-    const chainUnits = window.ROOM_WORLD.units.list().filter((candidate) => (
-      candidate.alive
-      && candidate.type !== unitType.MESSENGER
-      && candidate.team === unit.team
-    ))
-    const queue = chainUnits.filter((candidate) => this.distanceTo(unit, candidate) <= chainRange)
-    const reachableUnitIds = new Set<uuid>(queue.map((candidate) => candidate.id))
-
-    while (queue.length > 0) {
-      const current = queue.shift()!
-      for (const candidate of chainUnits) {
-        if (reachableUnitIds.has(candidate.id)) continue
-        if (this.distanceTo(current, candidate) > chainRange) continue
-        reachableUnitIds.add(candidate.id)
-        queue.push(candidate)
-      }
-    }
-
+  private getPendingTargetsWithin(
+    unit: BaseUnit,
+    rangePx: number,
+    ignoreRange = false,
+  ): Set<uuid> {
+    const pendingTargetIds = this.getPendingTargetIds()
+    if (ignoreRange) return new Set(pendingTargetIds)
     return new Set(
-      Array.from(pendingTargetIds).filter((id) => reachableUnitIds.has(id))
+      pendingTargetIds.filter((id) => {
+        const target = window.ROOM_WORLD.units.get(id)
+        return Boolean(target?.alive && this.distanceTo(unit, target) <= rangePx)
+      })
     )
   }
 
@@ -1018,7 +1018,11 @@ export class DeliveryCommand extends BaseCommand<
   }
 
   private deliverToTarget(unit: BaseUnit, ignoreRange = false) {
-    const reachableTargetIds = this.getChainReachableTargetIds(unit, ignoreRange)
+    const reachableTargetIds = this.getPendingTargetsWithin(
+      unit,
+      this.getDeliveryBatchRange(),
+      ignoreRange,
+    )
     let deliveredAny = false
     const deliveredByMessage = new Map<string, string[]>()
     for (const id of this.getPendingTargetIds()) {

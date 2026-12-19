@@ -6,6 +6,7 @@ import App from './App.vue'
 import router from './router'
 import i18n from './i18n'
 import './window.ts'
+import { installChunkReloadHandlers } from './chunkReload'
 
 import * as Sentry from "@sentry/vue";
 
@@ -16,6 +17,8 @@ window.env = {
       .map(([key, value]) => [key, typeof value === 'string' ? value : undefined])
   ),
 }
+
+installChunkReloadHandlers()
 
 const app = createApp(App)
 
@@ -29,6 +32,12 @@ if (import.meta.env.VITE_SENTRY_DSN) {
     integrations: [
       Sentry.browserTracingIntegration({ router })
     ],
+    beforeSend(event) {
+      const url = event.request?.url ?? ''
+      // Ultraviolet-style proxies rewrite asset URLs and produce unloadable chunks.
+      if (url.includes('/uv/service/')) return null
+      return event
+    },
     // Tracing
     tracesSampleRate: 1.0, // Capture 100% of the transactions
     // Set 'tracePropagationTargets' to control for which URLs distributed tracing should be enabled

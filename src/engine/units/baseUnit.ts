@@ -19,7 +19,7 @@ import {interpolateMoveFrames} from "@/engine/util.ts";
 import {getFormationMultipliers} from "@/engine/units/modifiers/UnitFormationModifiers.ts";
 import {createUnitCommand} from "@/engine/units/commands";
 import type {BaseCommand} from "@/engine/units/commands/baseCommand.ts";
-import {clamp} from "@/engine/math.ts";
+import {clamp, cloneVec2} from "@/engine/math.ts";
 import {type ChatMessage} from "@/engine/types/chatMessage.ts";
 import {Team} from "@/enums/teamKeys.ts";
 import {
@@ -167,7 +167,7 @@ export abstract class BaseUnit {
   constructor(s: unitstate) {
     this.id = s.id
     this.team = s.team
-    this.pos = s.pos;
+    this.pos = cloneVec2(s.pos);
     this.hasInWater = s.hasInWater ?? false
     this.fatigue = s.fatigue ?? 0
     this.autoAttack = s.autoAttack ?? false
@@ -205,12 +205,14 @@ export abstract class BaseUnit {
     }
     if (window.ROOM_WORLD.stage === RoomGameStage.END) return
 
-    to.x = clamp(to.x, 0, window.ROOM_WORLD.map.width);
-    to.y = clamp(to.y, 0, window.ROOM_WORLD.map.height);
-    if (!isPointInsideActiveZone(to)) return
-    if (!isPlanningTeamSpawnPointAllowed(this.team, to)) return
+    const next = {
+      x: clamp(to.x, 0, window.ROOM_WORLD.map.width),
+      y: clamp(to.y, 0, window.ROOM_WORLD.map.height),
+    }
+    if (!isPointInsideActiveZone(next)) return
+    if (!isPlanningTeamSpawnPointAllowed(this.team, next)) return
 
-    this.pos = to;
+    this.pos = next;
 
     const now = performance.now()
     if (!this.isDirty) {
@@ -437,7 +439,7 @@ export abstract class BaseUnit {
       id: this.id,
       type: this.type,
       team: this.team,
-      pos: this.pos,
+      pos: cloneVec2(this.pos),
       hasInWater: this.hasInWater,
       fatigue: this.fatigue,
       autoAttack: this.autoAttack,
@@ -680,7 +682,7 @@ export abstract class BaseUnit {
 
     const last = this.remoteMoveFrames[this.remoteMoveFrames.length - 1]!
     this.rotateTowardsPoint(last.pos)
-    this.pos = { ...last.pos }
+    this.pos = cloneVec2(last.pos)
     this.remoteMoveFrames = []
     return true
   }
@@ -697,7 +699,7 @@ export abstract class BaseUnit {
       ) {
       const frame = this.remoteMoveFrames.shift()!
       this.rotateTowardsPoint(frame.pos)
-      this.pos = frame.pos;
+      this.pos = cloneVec2(frame.pos);
       hasPositionUpdate = true
     }
 

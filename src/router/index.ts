@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import api from '@/api/client'
 import i18n from '@/i18n'
 import LocaleLayout from "@/views/layouts/LocaleLayout.vue";
+import { reloadOnChunkError } from '@/chunkReload'
 
 const HomeView = () => import('@/views/HomeView.vue')
 const CreateRoomView = () => import('@/views/CreateRoomView.vue')
@@ -150,6 +151,10 @@ router.beforeEach(async (to, from, next) => {
       query: { redirect_url: to.fullPath },
     })
   }
+})
+
+router.onError((error) => {
+  reloadOnChunkError(error)
 })
 
 export default router

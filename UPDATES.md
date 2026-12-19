@@ -1,3 +1,6 @@
+[2026-12-19]
+- Fixes - Firefox pointer lock, iOS height map canvas, and Safari map load errors
+
 [2026-12-18]
 - DirectView - a new order replaces the whole command queue, including wait; an empty order stops the unit
 - DirectView - surrendered units and messengers ignore direct-view orders

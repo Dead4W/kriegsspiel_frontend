@@ -174,6 +174,26 @@ function buildObjectNavMeshMap(
   }
 }
 
+function createReadableCanvas2d(width: number, height: number): {
+  canvas: OffscreenCanvas | HTMLCanvasElement
+  ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D
+} {
+  if (typeof OffscreenCanvas !== 'undefined') {
+    const canvas = new OffscreenCanvas(width, height)
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    if (ctx) return { canvas, ctx }
+  }
+
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  if (!ctx) {
+    throw new Error('height_map_context_unavailable')
+  }
+  return { canvas, ctx }
+}
+
 export class world {
   private static readonly LIVE_TIME_TICK_MS = 100
 
@@ -209,7 +229,7 @@ export class world {
 
   heightMap?: HeightSampler
   heightMapCanvas?: OffscreenCanvas | HTMLCanvasElement
-  heightMapCtx?: OffscreenCanvasRenderingContext2D | RenderingContext
+  heightMapCtx?: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D
 
   camera = new camera()
   units = new unitregistry()
@@ -735,17 +755,12 @@ export class world {
   }
 
   async setHeightMap(bitmap: ImageBitmap) {
-    this.heightMapCanvas =
-      typeof OffscreenCanvas !== 'undefined'
-        ? new OffscreenCanvas(this.map.width, this.map.height)
-        : Object.assign(document.createElement('canvas'), { width: this.map.width, height: this.map.height })
+    const { canvas, ctx } = createReadableCanvas2d(this.map.width, this.map.height)
+    this.heightMapCanvas = canvas
+    this.heightMapCtx = ctx
+    ctx.drawImage(bitmap, 0, 0, this.map.width, this.map.height)
 
-    this.heightMapCtx = this.heightMapCanvas.getContext('2d')!
-    // @ts-ignore
-    this.heightMapCtx.drawImage(bitmap, 0, 0, this.map.width, this.map.height)
-
-    // @ts-ignore
-    const img = this.heightMapCtx.getImageData(0, 0, this.map.width, this.map.height)
+    const img = ctx.getImageData(0, 0, this.map.width, this.map.height)
 
     this.heightMap = await createHeightSampler(img.data, this.map.width, this.map.height);
   }

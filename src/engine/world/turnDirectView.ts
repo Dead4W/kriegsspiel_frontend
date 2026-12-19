@@ -12,6 +12,12 @@ import { Team } from '@/enums/teamKeys'
 import { ROOM_SETTING_KEYS } from '@/enums/roomSettingsKeys'
 import { isWeatherModifiersEnabled } from '@/game/roomGuards.ts'
 import type { OutMessage } from '@/api/socket.ts'
+import { cloneVec2 } from '@/engine/math.ts'
+
+function clonePacket(packet: OutMessage): OutMessage {
+  // JSON unwraps Vue proxies; structuredClone throws DataCloneError on them.
+  return JSON.parse(JSON.stringify(packet)) as OutMessage
+}
 
 /** Enemy fire within this radius is shown as one attack line. */
 export const ENEMY_ATTACK_LINE_GROUP_RADIUS_METERS = 500
@@ -703,7 +709,7 @@ export function emitTurnStatePackets(
 ): void {
   const emitPacket = (packet: OutMessage) => {
     if (deferredPackets) {
-      deferredPackets.push(structuredClone(packet))
+      deferredPackets.push(clonePacket(packet))
       return
     }
     worldInstance.events.emit('api', packet)
@@ -723,7 +729,7 @@ export function emitTurnStatePackets(
               id: unit.id,
               type: unit.type,
               team: unit.team,
-              pos: unit.pos,
+              pos: cloneVec2(unit.pos),
               angle: unit.angle,
               roomMapUserId: unit.roomMapUserId,
               seenRoomUserIds: unit.seenRoomUserIds,
@@ -736,7 +742,7 @@ export function emitTurnStatePackets(
               id: unit.id,
               type: unit.type,
               team: unit.team,
-              pos: unit.pos,
+              pos: cloneVec2(unit.pos),
               angle: unit.angle,
               roomMapUserId: unit.roomMapUserId,
               seenRoomUserIds: unit.seenRoomUserIds,

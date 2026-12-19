@@ -19,7 +19,12 @@ async function loadWithProgress(
   url: string,
   onProgress?: (percent: number) => void
 ): Promise<ImageBitmap> {
-  const res = await fetch(url)
+  let res: Response
+  try {
+    res = await fetch(url)
+  } catch {
+    throw new Error('map_load_failed')
+  }
   if (!res.ok) throw new Error('map_load_failed')
 
   const total = Number(res.headers.get('content-length'))

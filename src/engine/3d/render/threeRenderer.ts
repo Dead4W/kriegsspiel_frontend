@@ -849,7 +849,12 @@ export class threeRenderer {
   private bindInput() {
     const onCanvasClick = (event: MouseEvent) => {
       if (event.button === 0 && this.handleMinimapClick(event)) return
-      this.canvas.requestPointerLock()
+      const lockResult = this.canvas.requestPointerLock() as void | Promise<void>
+      if (lockResult && typeof lockResult.catch === 'function') {
+        void lockResult.catch(() => {
+          // Firefox rejects when the UA or permissions policy blocks pointer lock.
+        })
+      }
     }
     const onPointerLockChange = () => {
       this.pointerLocked = document.pointerLockElement === this.canvas

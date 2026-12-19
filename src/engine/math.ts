@@ -4,6 +4,11 @@ export function clamp(v: number, min: number, max: number) {
   return Math.max(min, Math.min(max, v))
 }
 
+/** Plain `{x,y}` copy. Vue proxies cannot go through `structuredClone`. */
+export function cloneVec2(point: vec2): vec2 {
+  return { x: point.x, y: point.y }
+}
+
 export function add(a: vec2, b: vec2): vec2 {
   return { x: a.x + b.x, y: a.y + b.y }
 }

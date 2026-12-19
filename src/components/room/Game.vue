@@ -890,12 +890,17 @@ async function initWorld(room: RoomData) {
   }
 
   if (bitmapHeightMap) {
-    await runStageWithPulse(
-      'heightMapProcessing',
-      10,
-      94,
-      async () => await w!.setHeightMap(bitmapHeightMap!)
-    )
+    try {
+      await runStageWithPulse(
+        'heightMapProcessing',
+        10,
+        94,
+        async () => await w!.setHeightMap(bitmapHeightMap!)
+      )
+    } catch (err) {
+      emit('error', 'error.map_load_failed', map.heightMapUrl)
+      throw err
+    }
     markStageDone('heightMapProcessing')
   } else {
     markStageDone('heightMapProcessing')
@@ -938,7 +943,11 @@ async function initWorld(room: RoomData) {
 watch(
   () => props.room.uuid,
   async () => {
-    await initWorld(props.room)
+    try {
+      await initWorld(props.room)
+    } catch (err) {
+      console.error(err)
+    }
   },
   { immediate: true }
 )

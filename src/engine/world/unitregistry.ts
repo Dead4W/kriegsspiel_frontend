@@ -7,6 +7,7 @@ import {buildVisionPolygon, pointInPolygon} from "@/engine/2d/render";
 import {Team} from "@/enums/teamKeys.ts";
 import {CHAIN_RANGE_METERS, collectChainLinkedUnitIds} from "@/engine/world/commandChain.ts";
 import {shouldInterpolateRemoteUnitMoves} from "@/engine/world/remoteUnitIngest.ts";
+import { cloneVec2 } from "@/engine/math.ts";
 
 export type UnitDirtyObject = {
   unit: unitstate,
@@ -45,6 +46,9 @@ export class unitregistry {
       const preservedAuthor = existing.roomMapUserId
       const { periodicBatch, triggers, aiTriggers, ...rest } = state
       Object.assign(existing, rest)
+      if (rest.pos) {
+        existing.pos = cloneVec2(rest.pos)
+      }
       if (preservedAuthor > 0) {
         existing.roomMapUserId = preservedAuthor
       }

@@ -364,9 +364,6 @@ const highlightedMessageId = ref<uuid | null>(null)
 let highlightTimeout: ReturnType<typeof setTimeout> | null = null
 const routePoints = ref<Array<{ x: number; y: number }>>([])
 const isRouteCaptureEnabled = ref(false)
-const hasSelectedDirectViewUnit = computed(() =>
-  selectedUnits.value.some((unit) => unit.directView)
-)
 
 function canCaptureRoute(): boolean {
   return (
@@ -374,7 +371,6 @@ function canCaptureRoute(): boolean {
     && isRedOrBlueTeam()
     && isWarStage()
     && selectedUnits.value.length > 0
-    && !hasSelectedDirectViewUnit.value
     && !isEditing.value
   )
 }
@@ -562,9 +558,7 @@ function send() {
   const team = inferredReportTeam ?? baseTeam
   const general = selected.find((u) => u.type === unitType.GENERAL)
     ?? (isRedOrBlueTeam() ? getCurrentPlayerGeneral(team) : findTeamGeneral(team))
-  const routePayload = selected.some((unit) => unit.directView)
-    ? { raw: [], route: [] }
-    : getCurrentMessengerRouteFromGeneral(general, selected, routePoints.value)
+  const routePayload = getCurrentMessengerRouteFromGeneral(general, selected, routePoints.value)
   const m = {
     id: crypto.randomUUID(),
     author: window.PLAYER.name,
@@ -831,7 +825,7 @@ watch(routePoints, () => {
 }, { deep: true })
 
 watch(
-  () => selectedUnits.value.map((unit) => `${unit.id}:${unit.directView ? 1 : 0}`).join(','),
+  () => selectedUnits.value.map((unit) => unit.id).join(','),
   () => {
     if (!canCaptureRoute()) {
       isRouteCaptureEnabled.value = false
@@ -1128,14 +1122,10 @@ onBeforeUnmount(() => {
             class="chat-route-toolbar"
           >
             <span class="chat-route-toolbar-hint">
-              {{
-                hasSelectedDirectViewUnit
-                  ? t('chat.route.unavailable_direct_view')
-                  : t('chat.route.auto_capture_hint')
-              }}
+              {{ t('chat.route.auto_capture_hint') }}
             </span>
             <button
-              v-if="!hasSelectedDirectViewUnit && selectedUnits.length > 0"
+              v-if="selectedUnits.length > 0"
               type="button"
               :class="{ active: isRouteCaptureEnabled }"
               @click="toggleRouteCapture"
@@ -1147,13 +1137,13 @@ onBeforeUnmount(() => {
               }}
             </button>
             <button
-              v-if="!hasSelectedDirectViewUnit && routePoints.length > 0"
+              v-if="routePoints.length > 0"
               type="button"
               @click="clearRoute"
             >
               {{ t('chat.route.clear') }}
             </button>
-            <span v-if="!hasSelectedDirectViewUnit">
+            <span>
               {{ t('chat.route.points_count', { count: routePoints.length }) }}
             </span>
           </div>

@@ -910,7 +910,6 @@
       "start_capture": "Set route points",
       "stop_capture": "Stop route capture",
       "auto_capture_hint": "Enable the mode, then click the map to set route points.",
-      "unavailable_direct_view": "A messenger route cannot be set for direct-view units.",
       "clear": "Clear route",
       "points_count": "Points: {count}"
     },

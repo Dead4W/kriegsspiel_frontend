@@ -1,4 +1,5 @@
 [2026-12-21]
+- Messenger - a route can be set even when the selected units are in direct view
 - Spectator - unit details show the command queue
 - Spectator - the admin panel is available in read-only mode
 - Planning - units cannot be placed or dragged inside each other; spawn uses the same collision range as the umpire tick

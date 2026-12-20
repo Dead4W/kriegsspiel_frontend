@@ -744,7 +744,7 @@
     "team": "Team",
     "count": "Count",
     "unit_type": "Unit type",
-    "hint": "Click on map — add unit. The other side can be placed during planning and war; during planning an opponent marker may stand outside the spawn zone so vision can be read.",
+    "hint": "Click on map — add unit. During planning units cannot stand inside each other. The other side can be placed during planning and war; during planning an opponent marker may stand outside the spawn zone so vision can be read.",
     "debug_create_title": "DEBUG: Create unit from unitState JSON",
     "debug_create_placeholder": "Paste unitState JSON here",
     "debug_create_button": "Create unit from JSON",

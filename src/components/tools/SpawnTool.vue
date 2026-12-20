@@ -3,13 +3,13 @@ import {ref, computed, onMounted, onBeforeUnmount, watch, type UnwrapRef} from '
 import {type unitTeam, world} from '@/engine'
 import { unitType as UnitType } from '@/engine'
 import { useI18n } from 'vue-i18n'
-import {BaseUnit} from "@/engine/units/baseUnit.ts";
 import {Team} from "@/enums/teamKeys.ts";
 import { getSpawnUnitTypes } from "@/engine/resourcePack/units.ts";
 import HotkeyTag from '@/components/ui/HotkeyTag.vue'
 import {CLIENT_SETTING_KEYS} from "@/enums/clientSettingsKeys.ts";
 import type {unitstate} from "@/engine/units/types.ts";
 import { canWriteGameState, isAdminTeam, isRedOrBlueTeam } from "@/game/roomGuards.ts";
+import { getUnitCollisionRangePx, isPositionOccupiedByUnit } from "@/game/planningSpawns";
 
 const { t } = useI18n()
 
@@ -72,24 +72,25 @@ const TEAMS = computed(() => {
 
 /* ================= helpers ================= */
 
-function isOccupied(w: world, pos: { x: number; y: number }, radius = 20) {
-  return w.units.list().some(u => {
-    if (!u.alive) return false
-    const dx = u.pos.x - pos.x
-    const dy = u.pos.y - pos.y
-    return dx * dx + dy * dy < radius * radius
-  })
+function isOccupied(
+  pos: { x: number; y: number },
+  pending: { x: number; y: number }[] = [],
+) {
+  if (isPositionOccupiedByUnit(pos, { movingType: selectedType.value })) return true
+  const range = getUnitCollisionRangePx()
+  return pending.some((other) => Math.hypot(other.x - pos.x, other.y - pos.y) <= range)
 }
 
 function findFreePositions(
-  w: world,
   origin: { x: number; y: number },
   count: number
 ) {
   const result: { x: number; y: number }[] = []
 
   const MAX_PER_ROW = 5
-  const stepPx = BaseUnit.COLLISION_RANGE_METERS / w.map.metersPerPixel
+  // The umpire treats distance equal to the collision range as overlap, so
+  // neighbouring spawns stand one pixel farther apart.
+  const stepPx = getUnitCollisionRangePx() + 1
   const STEP_X = stepPx
   const STEP_Y = stepPx
 
@@ -103,7 +104,7 @@ function findFreePositions(
 
     const pos = { x, y }
 
-    if (!isOccupied(w, pos)) {
+    if (!isOccupied(pos, result)) {
       result.push(pos)
       col++
     } else {
@@ -222,7 +223,6 @@ function onClick(e: PointerEvent) {
   })
 
   const positions = findFreePositions(
-    w,
     origin,
     spawnCount.value
   )

@@ -13,7 +13,8 @@ import {
 } from "@/engine/units/directViewOrderRules.ts";
 import { InputLifecycle } from '@/engine/input/lifecycle'
 import { canWriteGameState } from '@/game/roomGuards.ts'
-import { canPlayerMutateUnit } from '@/game/planningSpawns'
+import { canPlayerMutateUnit, wouldPlanningMoveOverlap } from '@/game/planningSpawns'
+import { clamp } from '@/engine/math'
 
 export function bindUnitInteraction(
   canvas: HTMLCanvasElement,
@@ -131,8 +132,22 @@ export function bindUnitInteraction(
     if (mode === 'drag') {
       const dx = currentWorld.x - startWorld.x
       const dy = currentWorld.y - startWorld.y
+      const selected = w.units.getSelected()
+      const moving = selected.filter((unit) => canPlayerMutateUnit(unit))
+      const destinationOf = (unit: { id: string }) => {
+        const origin = dragOrigin.get(unit.id)!
+        return {
+          x: clamp(origin.x + dx, 0, w.map.width),
+          y: clamp(origin.y + dy, 0, w.map.height),
+        }
+      }
 
-      for (const u of w.units.getSelected()) {
+      // A group keeps its spacing. If any member would land on a unit that
+      // stays put, the whole drag waits rather than splitting the formation
+      // into an overlap.
+      if (wouldPlanningMoveOverlap(moving, destinationOf)) return
+
+      for (const u of selected) {
         const origin = dragOrigin.get(u.id)!
         u.move({ x: origin.x + dx, y: origin.y + dy })
       }

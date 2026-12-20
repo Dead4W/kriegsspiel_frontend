@@ -1,6 +1,6 @@
 import { RoomGameStage } from '@/enums/roomStage'
 import { Team } from '@/enums/teamKeys'
-import type { unitstate } from '@/engine/units/types'
+import { unitType, type unitstate } from '@/engine/units/types'
 
 type Point = { x: number; y: number }
 
@@ -179,6 +179,95 @@ type HypotheticalUnitLike = {
   hypothetical?: boolean
 }
 
+type CollisionUnitLike = {
+  id?: string
+  type?: string
+  alive?: boolean
+  pos: Point
+}
+
+type CollisionIgnore = {
+  ignoreUnitId?: string
+  ignoreUnitIds?: Iterable<string>
+  movingType?: string
+}
+
+/**
+ * Same 50 m the umpire uses on a tick (`BaseUnit.COLLISION_RANGE_METERS`).
+ * Kept here so planning placement does not import the unit class and cycle
+ * through `baseUnit`.
+ */
+const UNIT_COLLISION_RANGE_METERS = 50
+
+/**
+ * Pixel radius the umpire uses on a tick: two units overlap when the
+ * distance between them is at most this.
+ */
+export function getUnitCollisionRangePx(): number {
+  const metersPerPixel = Math.max(0.0001, Number(window.ROOM_WORLD?.map?.metersPerPixel) || 1)
+  return UNIT_COLLISION_RANGE_METERS / metersPerPixel
+}
+
+function unitParticipatesInCollision(unit: { type?: string; alive?: boolean }): boolean {
+  if (unit.alive === false) return false
+  if (unit.type === unitType.MESSENGER) return false
+  return true
+}
+
+function collectIgnoredUnitIds(options?: CollisionIgnore): Set<string> {
+  const ignore = new Set<string>()
+  if (options?.ignoreUnitId) ignore.add(options.ignoreUnitId)
+  if (options?.ignoreUnitIds) {
+    for (const id of options.ignoreUnitIds) ignore.add(id)
+  }
+  return ignore
+}
+
+/**
+ * Whether a living unit already stands within collision range of this point.
+ * Messengers do not occupy ground, matching the umpire tick.
+ */
+export function isPositionOccupiedByUnit(pos: Point, options?: CollisionIgnore): boolean {
+  if (options?.movingType === unitType.MESSENGER) return false
+  if (!window.ROOM_WORLD?.units) return false
+
+  const range = getUnitCollisionRangePx()
+  const ignore = collectIgnoredUnitIds(options)
+
+  return window.ROOM_WORLD.units.list().some((other) => {
+    if (ignore.has(other.id)) return false
+    if (!unitParticipatesInCollision(other)) return false
+    return Math.hypot(other.pos.x - pos.x, other.pos.y - pos.y) <= range
+  })
+}
+
+/**
+ * Planning forbids stacking. War leaves overlap to the umpire tick, which
+ * separates standing units after they have moved.
+ */
+export function isPlanningPositionOccupiedByUnit(pos: Point, options?: CollisionIgnore): boolean {
+  if (window.ROOM_WORLD?.stage !== RoomGameStage.PLANNING) return false
+  return isPositionOccupiedByUnit(pos, options)
+}
+
+/**
+ * A dragged group keeps its spacing, so members ignore each other and only
+ * refuse a destination that would land on a unit that stays put.
+ */
+export function wouldPlanningMoveOverlap(
+  moving: Array<CollisionUnitLike & { id: string }>,
+  destinationOf: (unit: CollisionUnitLike & { id: string }) => Point,
+): boolean {
+  if (window.ROOM_WORLD?.stage !== RoomGameStage.PLANNING) return false
+  const ignoreUnitIds = moving.map((unit) => unit.id)
+  return moving.some((unit) =>
+    isPlanningPositionOccupiedByUnit(destinationOf(unit), {
+      ignoreUnitIds,
+      movingType: unit.type,
+    }),
+  )
+}
+
 /**
  * A marker the player put down for the other side, to read vision and plan
  * against. It lives on that player's board only: it is not part of the real
@@ -233,8 +322,13 @@ export function isTeamSpawnAllowedForPlayer(team: string, hypothetical = false):
  * anywhere inside the active zone, so the player can walk a marker across the
  * ground and read the vision that position would have.
  */
-export function isPlanningUnitPlacementAllowed(unit: HypotheticalUnitLike & { pos: Point }): boolean {
+export function isPlanningUnitPlacementAllowed(
+  unit: HypotheticalUnitLike & CollisionUnitLike,
+): boolean {
   if (!isPointInsideActiveZone(unit.pos)) return false
+  if (isPlanningPositionOccupiedByUnit(unit.pos, { ignoreUnitId: unit.id, movingType: unit.type })) {
+    return false
+  }
   if (isHypotheticalOpponentUnit(unit)) return true
   return isPlanningTeamSpawnPointAllowed(unit.team ?? '', unit.pos)
 }

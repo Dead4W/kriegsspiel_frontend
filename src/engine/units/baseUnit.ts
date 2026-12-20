@@ -43,7 +43,7 @@ import {
   getEnvironmentMoraleCheckMod
 } from "@/engine/resourcePack/environment.ts";
 import {getMoraleCheckConfig, type MoraleOutcomeId} from "@/engine/resourcePack/moraleCheck.ts";
-import { canPlayerMutateUnit, isHypotheticalOpponentUnit, isPlanningTeamSpawnPointAllowed, isPointInsideActiveZone } from '@/game/planningSpawns'
+import { canPlayerMutateUnit, isHypotheticalOpponentUnit, isPlanningPositionOccupiedByUnit, isPlanningTeamSpawnPointAllowed, isPointInsideActiveZone } from '@/game/planningSpawns'
 import { hasEngineAuthority } from '@/engine/authority.ts'
 import { isAdminOrSpectatorTeam } from '@/game/roomGuards.ts'
 import { fatigueDamageMultiplier, fatigueSpeedMultiplier } from '@/engine/units/fatigue'
@@ -217,6 +217,14 @@ export abstract class BaseUnit {
     if (!hasEngineAuthority() && !canPlayerMutateUnit(this)) return
     if (!isPointInsideActiveZone(next)) return
     if (!isHypotheticalOpponentUnit(this) && !isPlanningTeamSpawnPointAllowed(this.team, next)) return
+    if (window.ROOM_WORLD.stage === RoomGameStage.PLANNING) {
+      const ignoreUnitIds = window.ROOM_WORLD.units
+        .getSelected()
+        .filter((unit) => canPlayerMutateUnit(unit))
+        .map((unit) => unit.id)
+      if (!ignoreUnitIds.includes(this.id)) ignoreUnitIds.push(this.id)
+      if (isPlanningPositionOccupiedByUnit(next, { ignoreUnitIds, movingType: this.type })) return
+    }
 
     this.pos = next;
 

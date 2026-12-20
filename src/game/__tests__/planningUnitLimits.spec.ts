@@ -63,32 +63,32 @@ beforeEach(() => {
 
 describe("addUnits under teamUnitLimits", () => {
   it("accepts a batch up to the whole allowance", () => {
-    instance.addUnits([place(100), place(140), place(180)]);
+    instance.addUnits([place(100), place(160), place(220)]);
 
     expect(countByType(instance).marine).toBe(3);
   });
 
   it("stops the batch at the allowance and no earlier", () => {
-    instance.addUnits([place(100), place(140), place(180), place(220), place(260)]);
+    instance.addUnits([place(100), place(160), place(220), place(280), place(340)]);
 
     expect(countByType(instance).marine).toBe(3);
   });
 
   it("counts units already on the board against a later batch", () => {
-    instance.addUnits([place(100), place(140)]);
-    instance.addUnits([place(180), place(220)]);
+    instance.addUnits([place(100), place(160)]);
+    instance.addUnits([place(220), place(280)]);
 
     expect(countByType(instance).marine).toBe(3);
   });
 
   it("raises none of a type allowed none", () => {
-    instance.addUnits([place(100, "militia"), place(140, "militia")]);
+    instance.addUnits([place(100, "militia"), place(160, "militia")]);
 
     expect(countByType(instance).militia).toBeUndefined();
   });
 
   it("leaves a type nobody limited alone", () => {
-    instance.addUnits([place(100, "infantry"), place(140, "infantry"), place(180, "infantry")]);
+    instance.addUnits([place(100, "infantry"), place(160, "infantry"), place(220, "infantry")]);
 
     expect(countByType(instance).infantry).toBe(3);
   });
@@ -130,7 +130,7 @@ describe("who a placed unit may belong to", () => {
       [Team.BLUE]: { marine: 3 },
     };
 
-    instance.addUnits([place(100, "marine", Team.BLUE), place(140), place(180), place(220)]);
+    instance.addUnits([place(100, "marine", Team.BLUE), place(160), place(220), place(280)]);
 
     expect(countByType(instance).marine).toBe(3);
     expect(instance.units.list().every((unit) => unit.team === Team.RED)).toBe(true);
@@ -144,8 +144,8 @@ describe("who a placed unit may belong to", () => {
 
     instance.addUnits([
       place(100, "marine", Team.BLUE, true),
-      place(140, "marine", Team.BLUE, true),
-      place(180),
+      place(160, "marine", Team.BLUE, true),
+      place(220),
     ]);
 
     expect(instance.units.list().filter((unit) => unit.hypothetical)).toHaveLength(2);
@@ -155,7 +155,7 @@ describe("who a placed unit may belong to", () => {
   it("lets the umpire lay out both sides", () => {
     window.PLAYER = { name: "umpire", team: Team.ADMIN };
 
-    instance.addUnits([place(100, "infantry", Team.RED), place(140, "infantry", Team.BLUE)]);
+    instance.addUnits([place(100, "infantry", Team.RED), place(160, "infantry", Team.BLUE)]);
 
     expect(instance.units.list()).toHaveLength(2);
   });
@@ -189,7 +189,7 @@ describe("where a unit may stand during planning", () => {
 
 describe("unit limits before war", () => {
   it("reports a side that stands over its allowance", () => {
-    instance.addUnits([place(100, "infantry", Team.RED), place(140, "infantry", Team.RED)]);
+    instance.addUnits([place(100, "infantry", Team.RED), place(160, "infantry", Team.RED)]);
     window.ROOM_SETTINGS.teamUnitLimits = {
       [Team.RED]: { infantry: 1 },
     };
@@ -205,7 +205,7 @@ describe("unit limits before war", () => {
     };
     instance.addUnits([
       place(100, "infantry", Team.BLUE, true),
-      place(140, "infantry", Team.BLUE, true),
+      place(160, "infantry", Team.BLUE, true),
     ]);
 
     expect(findTeamUnitLimitViolations()).toEqual([]);

@@ -23,7 +23,7 @@ import { updateUnitFatigue } from '@/engine/units/fatigue'
 import { hasFormationTag } from '@/engine/resourcePack/formations'
 import { ROOM_SETTING_KEYS } from '@/enums/roomSettingsKeys'
 import { unitType } from '@/engine/units/types'
-import { isPlanningTeamSpawnPointAllowed } from '@/game/planningSpawns'
+import { isHypotheticalOpponentUnit, isPlanningTeamSpawnPointAllowed } from '@/game/planningSpawns'
 import { getUnitTypeDef } from '@/engine/resourcePack/units'
 import { worldTimeToMs } from '@/engine/units/hpHistory.ts'
 
@@ -303,7 +303,7 @@ function separateOverlappingStandingUnits(units: UnitLike[], worldInstance: worl
         const x = unit.pos.x + Math.cos(angle) * ring * positionStep
         const y = unit.pos.y + Math.sin(angle) * ring * positionStep
         if (x < 0 || y < 0 || x > map.width || y > map.height) continue
-        if (!isPlanningTeamSpawnPointAllowed(unit.team, { x, y })) continue
+        if (!isHypotheticalOpponentUnit(unit) && !isPlanningTeamSpawnPointAllowed(unit.team, { x, y })) continue
         if (!isFree(unit, x, y)) continue
         freePosition = { x, y }
         break

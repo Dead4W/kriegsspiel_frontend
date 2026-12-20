@@ -2,7 +2,7 @@
 import {useI18n} from 'vue-i18n'
 import {RoomGameStage} from "@/enums/roomStage.ts";
 import {Team} from "@/enums/teamKeys.ts";
-import {unitType} from "@/engine/units/types.ts";
+import { findTeamUnitLimitViolations } from "@/game/planningSpawns.ts";
 import {computed, onMounted, onUnmounted, ref} from "vue";
 import ConnectionsList from '@/components/ConnectionsList.vue'
 import ChartTool from '@/components/tools/ChartTool.vue'
@@ -80,11 +80,21 @@ function startWar() {
     )
     if (!confirmed) return
   }
-  for (const unit of window.ROOM_WORLD.units.list()) {
-    if (unit.type === unitType.MESSENGER || unit.autoAttack) continue
-    unit.setAutoAttack(true)
+  const violations = findTeamUnitLimitViolations()
+  if (violations.length) {
+    window.alert(t('tools.admin.start_war_limit_error', {
+      details: violations
+        .map((item) => t('tools.admin.start_war_limit_detail', {
+          team: t(`team.${item.team}`),
+          unit: t(`unit.${item.unitType}`),
+          used: item.used,
+          limit: item.limit ?? 0,
+        }))
+        .join('; '),
+    }))
+    return
   }
-  window.ROOM_WORLD.setStage(RoomGameStage.WAR);
+  window.ROOM_WORLD.requestWarStart();
 }
 
 function endWar() {

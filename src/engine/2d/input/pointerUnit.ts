@@ -13,6 +13,7 @@ import {
 } from "@/engine/units/directViewOrderRules.ts";
 import { InputLifecycle } from '@/engine/input/lifecycle'
 import { canWriteGameState } from '@/game/roomGuards.ts'
+import { canPlayerMutateUnit } from '@/game/planningSpawns'
 
 export function bindUnitInteraction(
   canvas: HTMLCanvasElement,
@@ -600,6 +601,7 @@ export function bindUnitInteraction(
     if (!selected.length) return
 
     for (const u of selected) {
+      if (!canPlayerMutateUnit(u)) continue
       w.units.remove(u.id)
     }
 

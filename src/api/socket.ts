@@ -670,9 +670,15 @@ export class GameSocket {
               this.world.warStartedAt = new Date().toISOString()
               this.world.warStartedIngameTime = this.world.time
             }
-            this.world.stage = stage
+            this.world.applyStage(stage)
             if (stage === RoomGameStage.WAR) {
               markWarStarted(this.world.warStartedAt ?? undefined)
+              if (window.PLAYER.team === Team.ADMIN) {
+                for (const unit of this.world.units.list()) {
+                  if (unit.type === 'messenger' || unit.autoAttack) continue
+                  unit.setAutoAttack(true)
+                }
+              }
             }
             if (typeof m.data === 'object') {
               applyEndResults(m.data)

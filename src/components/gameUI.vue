@@ -28,6 +28,7 @@ import {
   isRedOrBlueTeam,
   isWeatherModifiersEnabled,
 } from "@/game/roomGuards.ts";
+import { canPlayerMutateUnit } from "@/game/planningSpawns.ts";
 
 const { t } = useI18n()
 const props = defineProps<{
@@ -124,9 +125,10 @@ function onKeydown(e: KeyboardEvent) {
     && e.shiftKey
     && (e.code === 'KeyQ' || e.code === 'KeyE')
   ) {
-    const selected = window.ROOM_WORLD?.units.getSelected() ?? []
+      const selected = window.ROOM_WORLD?.units.getSelected() ?? []
     if (selected.length === 1) {
       const u = selected[0]!
+      if (!canPlayerMutateUnit(u)) return
       const delta = e.code === 'KeyQ' ? -ROTATE_STEP : ROTATE_STEP
       let a = u.angle + delta
       const tau = Math.PI * 2

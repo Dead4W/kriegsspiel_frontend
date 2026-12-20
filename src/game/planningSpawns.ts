@@ -174,22 +174,69 @@ export function isPlanningTeamSpawnPointAllowed(team: string, pos: Point): boole
   return isPointInsideAnyRect(pos, zones)
 }
 
+type HypotheticalUnitLike = {
+  team?: string
+  hypothetical?: boolean
+}
+
+/**
+ * A marker the player put down for the other side, to read vision and plan
+ * against. It lives on that player's board only: it is not part of the real
+ * force, so spawn rects, unit limits and the umpire's copy of the army ignore
+ * it. A real spotted enemy is never hypothetical, and stays the umpire's.
+ */
+export function isHypotheticalOpponentUnit(unit: HypotheticalUnitLike): boolean {
+  const player = window.PLAYER?.team
+  if (player !== Team.RED && player !== Team.BLUE) return false
+  if (unit.hypothetical !== true) return false
+  if (unit.team !== Team.RED && unit.team !== Team.BLUE) return false
+  return unit.team !== player
+}
+
+/**
+ * Whether this client may change a unit already on the board.
+ *
+ * Own units are fair game. So are hypothetical opponents the player placed.
+ * A real enemy that appeared through sight is not: dragging or deleting it
+ * would rewrite a report.
+ */
+export function canPlayerMutateUnit(unit: HypotheticalUnitLike): boolean {
+  const player = window.PLAYER?.team
+  if (player !== Team.RED && player !== Team.BLUE) return true
+  if (unit.team === player) return true
+  return isHypotheticalOpponentUnit(unit)
+}
+
 /**
  * Whether this client may raise a unit for that side at all.
  *
  * The spawn rects say where a side may stand and the limits say how much of it
  * there may be, but neither says whose force it is — so without this a red
- * player could lay out the blue army inside the blue spawn zone and under the
- * blue allowance, and every other check would pass it.
+ * player could lay out the real blue army inside the blue spawn zone and under
+ * the blue allowance, and every other check would pass it.
  *
- * Unlike the position rules this one does not lapse when the war starts, since
- * it is a question of whose unit it is rather than of where units may stand.
- * The umpire is exempt because arranging both sides is what an umpire does.
+ * A hypothetical opponent is the exception: the player is marking a suspected
+ * enemy, not raising that side's force. The umpire is exempt because arranging
+ * both sides is what an umpire does.
  */
-export function isTeamSpawnAllowedForPlayer(team: string): boolean {
+export function isTeamSpawnAllowedForPlayer(team: string, hypothetical = false): boolean {
   const player = window.PLAYER?.team
   if (player !== Team.RED && player !== Team.BLUE) return true
-  return team === player
+  if (team === player) return true
+  return isHypotheticalOpponentUnit({ team, hypothetical })
+}
+
+/**
+ * Whether a unit may stand at this point during planning.
+ *
+ * Own units stay inside the spawn rects. A hypothetical opponent may stand
+ * anywhere inside the active zone, so the player can walk a marker across the
+ * ground and read the vision that position would have.
+ */
+export function isPlanningUnitPlacementAllowed(unit: HypotheticalUnitLike & { pos: Point }): boolean {
+  if (!isPointInsideActiveZone(unit.pos)) return false
+  if (isHypotheticalOpponentUnit(unit)) return true
+  return isPlanningTeamSpawnPointAllowed(unit.team ?? '', unit.pos)
 }
 
 function getTeamUnitLimitsSource(): Record<string, Record<string, unknown>> {
@@ -234,9 +281,11 @@ function buildTeamTypeUsageCounters(extraStates: unitstate[] = []): Record<strin
   }
 
   for (const unit of window.ROOM_WORLD.units.list()) {
+    if (unit.hypothetical) continue
     pushUnit(unit.team, unit.type)
   }
   for (const state of extraStates) {
+    if (state.hypothetical) continue
     pushUnit(state.team, state.type)
   }
 
@@ -252,4 +301,39 @@ export function isTeamUnitTypeSpawnAllowed(team: string, unitType: string, extra
   const usage = buildTeamTypeUsageCounters(extraStates)
   const used = usage[team]?.[unitType] || 0
   return used < limit
+}
+
+export type UnitLimitViolation = {
+  team: string
+  unitType: string
+  used: number
+  limit: number | null
+}
+
+/**
+ * Sides that currently stand over their allowance.
+ *
+ * Spawn already refuses a unit past the limit, but the allowance can be
+ * lowered afterwards. War must not start until every listed type is inside it.
+ */
+export function findTeamUnitLimitViolations(): UnitLimitViolation[] {
+  const source = getTeamUnitLimitsSource()
+  const usage = buildTeamTypeUsageCounters()
+  const violations: UnitLimitViolation[] = []
+
+  for (const team of [Team.RED, Team.BLUE]) {
+    const teamLimits = source[team]
+    if (!teamLimits || typeof teamLimits !== 'object') continue
+    for (const unitType of Object.keys(teamLimits)) {
+      const limit = getTeamTypeLimit(team, unitType)
+      if (limit === undefined) continue
+      const used = usage[team]?.[unitType] || 0
+      if (used <= 0) continue
+      if (limit === null || used > limit) {
+        violations.push({ team, unitType, used, limit })
+      }
+    }
+  }
+
+  return violations
 }

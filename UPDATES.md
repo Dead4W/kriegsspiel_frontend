@@ -1,3 +1,9 @@
+[2026-12-21]
+- Spawn - players can place opponent markers during planning and war
+- Spawn - during planning opponent markers may stand outside the spawn zone to read vision
+- Map sync - transferring a map copies only that side's units, without opponents
+- War start - planning cannot become war while a side is over its unit limit
+
 [2026-12-19]
 - Fixes - Firefox pointer lock, iOS height map canvas, and Safari map load errors
 

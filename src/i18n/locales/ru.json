@@ -556,6 +556,8 @@
       "start_war_warning_not_ready_offline": "Готовы не все игроки ({ready} / {total}) и есть OFFLINE ({offline}).",
       "start_war_warning_hint": "Часть игроков еще готовит приказы и может не успеть закончить планирование.",
       "start_war_warning_confirm": "Начать войну с предупреждением? Готовы: {ready}/{total}, OFFLINE: {offline}.",
+      "start_war_limit_error": "Нельзя начать войну: превышены лимиты юнитов. {details}",
+      "start_war_limit_detail": "{team} {unit}: {used} при лимите {limit}",
       "end_war": "Закончить войну",
       "copy_team_link": "Ссылка команды",
       "settings_modal": {
@@ -748,7 +750,7 @@
     "team": "Команда",
     "count": "Количество",
     "unit_type": "Тип юнита",
-    "hint": "Клик по карте — поставить юнит",
+    "hint": "Клик по карте — поставить юнит. Противника можно ставить на планировании и в войне; на планировании маркер противника можно ставить вне зоны спавна, чтобы смотреть обзор.",
     "debug_create_title": "DEBUG: Создать юнит из unitState JSON",
     "debug_create_placeholder": "Вставьте unitState JSON",
     "debug_create_button": "Создать юнит из JSON",

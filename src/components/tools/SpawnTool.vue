@@ -54,11 +54,15 @@ const TEAMS = computed(() => {
       { value: 'neutral' as unitTeam, label: t('team.white') },
     ]
   }
-  // A player raises its own force and no one else's. Offering the other side
-  // would only build a unit the board then refuses.
+  // A player raises its own force, and may also put down markers for the
+  // other side to read vision. Those markers stay on this board.
   if (isRedOrBlueTeam(window.PLAYER.team)) {
     const own = window.PLAYER.team as unitTeam
-    return [{ value: own, label: t(`team.${own}`) }]
+    const opponent = own === 'red' ? 'blue' : 'red'
+    return [
+      { value: own, label: t(`team.${own}`) },
+      { value: opponent, label: t(`team.${opponent}`) },
+    ]
   }
   return [
     { value: 'red' as unitTeam, label: t('team.red') },
@@ -144,6 +148,10 @@ function isDebugMode() {
   return !!window.CLIENT_SETTINGS[CLIENT_SETTING_KEYS.DEBUG_MODE]
 }
 
+function isHypotheticalSpawn(team: unitTeam): boolean {
+  return isRedOrBlueTeam(window.PLAYER.team) && team !== window.PLAYER.team
+}
+
 function parseDebugUnitState(raw: string): unitstate {
   const parsed = JSON.parse(raw) as Partial<unitstate>
   if (!parsed || typeof parsed !== 'object') {
@@ -188,6 +196,7 @@ function createUnitFromDebugJson() {
       ...parsed,
       id: parsed.id ?? crypto.randomUUID(),
       roomMapUserId: parsed.roomMapUserId ?? window.ROOM_WORLD.roomMapUserId ?? window.PLAYER.id,
+      hypothetical: isHypotheticalSpawn(parsed.team) || undefined,
     }
     w.addUnits([state])
     debugCreateSuccess.value = true
@@ -225,6 +234,7 @@ function onClick(e: PointerEvent) {
       team: selectedTeam.value,
       roomMapUserId: window.ROOM_WORLD.roomMapUserId ?? window.PLAYER.id,
       pos,
+      hypothetical: isHypotheticalSpawn(selectedTeam.value) || undefined,
       label: getNextUnitName(
         w,
         selectedType.value,

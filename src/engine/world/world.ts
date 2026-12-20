@@ -23,7 +23,7 @@ import type {Weather} from "@/engine/resourcePack/weather.ts";
 import {Team} from "@/enums/teamKeys.ts";
 import type {PlayerReadyInfo} from "@/engine/types/connectionTypes.ts";
 import type {DirectViewObjectState} from "@/engine/types/directViewObjects.ts";
-import { getActiveZoneCameraBounds, isPlanningTeamSpawnPointAllowed, isPointInsideActiveZone, isTeamSpawnAllowedForPlayer, isTeamUnitTypeSpawnAllowed } from '@/game/planningSpawns'
+import { getActiveZoneCameraBounds, isHypotheticalOpponentUnit, isPlanningUnitPlacementAllowed, isTeamSpawnAllowedForPlayer, isTeamUnitTypeSpawnAllowed } from '@/game/planningSpawns'
 import { markWarStarted } from '@/game/matchSchedule.ts'
 import { sealPlanningOrder } from '@/engine/world/planningOrderDelivery.ts'
 
@@ -269,15 +269,16 @@ export class world {
 
   addUnits(states: unitstate[]) {
     for (const s of states) {
-      if (!isTeamSpawnAllowedForPlayer(s.team)) continue
-      if (!isPointInsideActiveZone(s.pos)) continue
-      if (!isPlanningTeamSpawnPointAllowed(s.team, s.pos)) continue
+      if (!isTeamSpawnAllowedForPlayer(s.team, s.hypothetical === true)) continue
+      if (!isPlanningUnitPlacementAllowed(s)) continue
       // Each accepted unit is on the board before the next is considered, so
       // the running count is already in the registry. Passing them as extras
       // as well counted every unit of a batch twice, which cut a batch off at
       // half its allowance — invisible from the spawn tool, which places one
       // at a time, and not from a client that lays out a whole force at once.
-      if (!isTeamUnitTypeSpawnAllowed(s.team, s.type)) continue
+      // Hypothetical opponents are markers, not a force, so they spend nobody's
+      // allowance.
+      if (!isHypotheticalOpponentUnit(s) && !isTeamUnitTypeSpawnAllowed(s.team, s.type)) continue
       this.units.upsert(s)
     }
     this.events.emit('changed', { reason: 'units' })
@@ -897,6 +898,21 @@ export class world {
   }
 
   setStage(stage: RoomGameStage) {
+    this.applyStage(stage)
+    this.events.emit('api', { type: 'set_stage', data: stage});
+  }
+
+  /**
+   * Ask the room to start the war, and wait for the server to say so.
+   *
+   * The server refuses the flip when a side is over its allowance. Applying
+   * war locally first would leave the umpire in a fight the room never started.
+   */
+  requestWarStart() {
+    this.events.emit('api', { type: 'set_stage', data: RoomGameStage.WAR })
+  }
+
+  applyStage(stage: RoomGameStage) {
     const leavingPlanning = this.stage === RoomGameStage.PLANNING && stage === RoomGameStage.WAR
     this.stage = stage;
     if (leavingPlanning) {
@@ -907,7 +923,6 @@ export class world {
       markWarStarted(this.warStartedAt)
       this.messages.forgetMessengerSpawnCandidates()
     }
-    this.events.emit('api', { type: 'set_stage', data: stage});
     this.events.emit('changed', { reason: 'stage' });
   }
 

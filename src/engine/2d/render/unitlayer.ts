@@ -299,7 +299,11 @@ export class unitlayer {
 
     ctx.strokeStyle = 'black'
     ctx.lineWidth = 1 * cam.zoom
-    ctx.setLineDash([])
+    if (unit.hypothetical) {
+      ctx.setLineDash([4 * cam.zoom, 3 * cam.zoom])
+    } else {
+      ctx.setLineDash([])
+    }
     ctx.lineDashOffset = 0
 
     if (unit.type === unitType.MESSENGER) {

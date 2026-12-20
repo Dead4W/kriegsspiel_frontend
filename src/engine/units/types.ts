@@ -69,6 +69,11 @@ export interface unitstate {
 
   directView?: boolean
   isDirectChain?: boolean
+  /**
+   * A marker for the other side, placed by a player to read vision. Not part
+   * of the real force.
+   */
+  hypothetical?: boolean
 }
 
 export type commandstate =

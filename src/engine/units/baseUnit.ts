@@ -43,7 +43,7 @@ import {
   getEnvironmentMoraleCheckMod
 } from "@/engine/resourcePack/environment.ts";
 import {getMoraleCheckConfig, type MoraleOutcomeId} from "@/engine/resourcePack/moraleCheck.ts";
-import { isPlanningTeamSpawnPointAllowed, isPointInsideActiveZone } from '@/game/planningSpawns'
+import { canPlayerMutateUnit, isHypotheticalOpponentUnit, isPlanningTeamSpawnPointAllowed, isPointInsideActiveZone } from '@/game/planningSpawns'
 import { hasEngineAuthority } from '@/engine/authority.ts'
 import { isAdminOrSpectatorTeam } from '@/game/roomGuards.ts'
 import { fatigueDamageMultiplier, fatigueSpeedMultiplier } from '@/engine/units/fatigue'
@@ -163,6 +163,7 @@ export abstract class BaseUnit {
 
   public directView: boolean = false;
   public isDirectChain: boolean = false;
+  public hypothetical: boolean = false;
 
   constructor(s: unitstate) {
     this.id = s.id
@@ -194,6 +195,7 @@ export abstract class BaseUnit {
     this.triggers = createUnitTriggers(readUnitTriggerStates(s))
     this.directView = s.directView ?? false
     this.isDirectChain = s.isDirectChain ?? false
+    this.hypothetical = s.hypothetical === true
     this.refreshAngleFromCommands();
   }
 
@@ -209,8 +211,12 @@ export abstract class BaseUnit {
       x: clamp(to.x, 0, window.ROOM_WORLD.map.width),
       y: clamp(to.y, 0, window.ROOM_WORLD.map.height),
     }
+    // The turn loop moves every unit on an authoritative board, including the
+    // other side. A person at a player screen may only drag their own force
+    // and the opponent markers they placed.
+    if (!hasEngineAuthority() && !canPlayerMutateUnit(this)) return
     if (!isPointInsideActiveZone(next)) return
-    if (!isPlanningTeamSpawnPointAllowed(this.team, next)) return
+    if (!isHypotheticalOpponentUnit(this) && !isPlanningTeamSpawnPointAllowed(this.team, next)) return
 
     this.pos = next;
 
@@ -472,6 +478,7 @@ export abstract class BaseUnit {
 
       directView: this.directView,
       isDirectChain: this.isDirectChain,
+      hypothetical: this.hypothetical || undefined,
 
       activeAbilityType: this.activeAbilityType,
     }

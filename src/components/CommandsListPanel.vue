@@ -22,6 +22,8 @@ const props = withDefaults(defineProps<{
 const unit = props.unit
 const { t } = useI18n()
 
+const canEditCommands = computed(() => canWriteGameState())
+
 const commands = computed(() => {
   refreshKey.value;
   return unit.getCommands() ?? []
@@ -362,6 +364,7 @@ onUnmounted(() => {
     <SortableList
       :items="displayItems"
       :getKey="(i) => (i as any).key"
+      :disabled="!canEditCommands"
       @reorder="onReorder"
       v-slot="{ renderItems, listBind, itemBind }"
     >
@@ -371,7 +374,10 @@ onUnmounted(() => {
           :key="(item as any).key"
           class="command"
           v-bind="itemBind(item)"
-          :class="statusClass((item as any).kind === 'move_group' ? (item as any).status : (item as any).cmd.status)"
+          :class="[
+            statusClass((item as any).kind === 'move_group' ? (item as any).status : (item as any).cmd.status),
+            { readonly: !canEditCommands },
+          ]"
         >
         <div class="top">
           <span class="type">
@@ -384,6 +390,7 @@ onUnmounted(() => {
           </span>
 
           <button
+            v-if="canEditCommands"
             class="remove"
             :title="t('tools.command_remove')"
             @click.stop="item.kind === 'move_group' ? removeMany(item.cmds) : remove(item.cmd)"
@@ -477,6 +484,10 @@ onUnmounted(() => {
   border-radius: 8px;
   padding: 6px;
   cursor: grab;
+}
+
+.command.readonly {
+  cursor: default;
 }
 
 .command.dragging {

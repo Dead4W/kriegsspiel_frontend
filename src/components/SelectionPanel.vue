@@ -66,7 +66,7 @@ const hasSelection = computed(() => selectedUnits.value.length > 0)
 const isMultiple = computed(() => selectedUnits.value.length > 1)
 const canShowCommandsListPanel = computed(() => {
   if (!focusedUnit.value) return false
-  if (isAdminTeam()) return true
+  if (isAdminOrSpectatorTeam()) return true
   return canPlayerUseDirectViewOrder([focusedUnit.value])
 })
 const shouldHideAttackDamageModifier = computed(() => {

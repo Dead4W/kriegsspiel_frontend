@@ -3,10 +3,13 @@ import { computed, ref } from 'vue'
 
 type DropIndex = number
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   items: unknown[]
   getKey: (item: unknown) => string
-}>()
+  disabled?: boolean
+}>(), {
+  disabled: false,
+})
 
 const emit = defineEmits<{
   reorder: [payload: { orderedKeys: string[]; draggedKey: string; dropIndex: number }]
@@ -135,6 +138,10 @@ function applyDrop() {
 }
 
 function onDragStart(item: unknown, e: DragEvent) {
+  if (props.disabled) {
+    e.preventDefault()
+    return
+  }
   const key = props.getKey(item)
   draggedKey.value = key
   dropIndex.value = Math.max(0, props.items.findIndex(i => props.getKey(i) === key))
@@ -193,7 +200,7 @@ function listBind() {
 function itemBind(item: unknown) {
   const key = props.getKey(item)
   return {
-    draggable: true,
+    draggable: !props.disabled,
     'data-sortable-key': key,
     class: {
       dragging: draggedKey.value === key,

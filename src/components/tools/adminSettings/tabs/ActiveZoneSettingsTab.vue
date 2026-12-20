@@ -6,6 +6,12 @@ import { getActiveZoneRects } from '@/game/planningSpawns'
 
 type Point = { x: number; y: number }
 
+const props = withDefaults(defineProps<{
+  readonly?: boolean
+}>(), {
+  readonly: false,
+})
+
 const emit = defineEmits<{
   (e: 'capture-mode-change', hidden: boolean): void
 }>()
@@ -41,6 +47,7 @@ function normalizeRect(from: Point, to: Point): SpawnRect {
 }
 
 function patchRoomParams(nextZones: SpawnRect[]) {
+  if (props.readonly) return
   window.ROOM_WORLD.events.emit('api', {
     type: 'room_params_update',
     data: {
@@ -109,6 +116,7 @@ function onCaptureKeydown(e: KeyboardEvent) {
 }
 
 function beginCapture() {
+  if (props.readonly) return
   if (isCapturing.value) return
   isCapturing.value = true
   firstPoint.value = null
@@ -141,7 +149,7 @@ onBeforeUnmount(() => {
       <h3>{{ t('tools.admin.settings_modal.active_zone.group_title') }}</h3>
       <p class="hint">{{ t('tools.admin.settings_modal.active_zone.group_hint') }}</p>
 
-      <div class="zone-header">
+      <div v-if="!readonly" class="zone-header">
         <button type="button" class="capture-btn" @click="beginCapture">
           {{ t('tools.admin.settings_modal.active_zone.add') }}
         </button>
@@ -161,7 +169,12 @@ onBeforeUnmount(() => {
             #{{ index + 1 }}
             [{{ zone.from.x }}, {{ zone.from.y }}] → [{{ zone.to.x }}, {{ zone.to.y }}]
           </span>
-          <button type="button" class="remove-btn" @click="removeZone(index)">
+          <button
+            v-if="!readonly"
+            type="button"
+            class="remove-btn"
+            @click="removeZone(index)"
+          >
             {{ t('tools.admin.settings_modal.active_zone.remove') }}
           </button>
         </div>

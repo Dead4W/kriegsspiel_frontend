@@ -11,6 +11,12 @@ import AdminSettingsModal from '@/components/tools/adminSettings/AdminSettingsMo
 
 const { t } = useI18n()
 
+const props = withDefaults(defineProps<{
+  readonly?: boolean
+}>(), {
+  readonly: false,
+})
+
 const stage = ref(window.ROOM_WORLD.stage);
 const copiedTeam = ref<Team | null>(null)
 const connections = window.ROOM_WORLD.connections
@@ -70,6 +76,7 @@ const startWarHintText = computed(() => {
 /* ================= actions ================= */
 
 function startWar() {
+  if (props.readonly) return
   if (isStartWarDisabled.value) return
   if (isStartWarWarning.value) {
     const confirmed = window.confirm(
@@ -98,6 +105,7 @@ function startWar() {
 }
 
 function endWar() {
+  if (props.readonly) return
   window.ROOM_WORLD.setStage(RoomGameStage.END);
 }
 
@@ -106,6 +114,7 @@ function sync() {
 }
 
 function copyTeamLink(team: Team) {
+  if (props.readonly) return
   const host = window.location.origin;
   const roomUUID = window.ROOM_WORLD.id;
 
@@ -165,55 +174,57 @@ onUnmounted(() => {
       ⚙️ {{ t('tools.admin.settings_open') }}
     </button>
 
-    <button
-      class="danger"
-      :class="{ warning: isStartWarWarning }"
-      @click="startWar"
-      v-if="stage === RoomGameStage.PLANNING"
-      :disabled="isStartWarDisabled"
-      :title="startWarHintText || undefined"
-    >
-      ⚔️ {{ t('tools.admin.start_war') }}
-    </button>
-    <div
-      v-if="stage === RoomGameStage.PLANNING && isStartWarWarning"
-      class="hint warning"
-    >
-      ⚠️ {{ startWarWarningReason }}
-      <br>
-      {{ t('tools.admin.start_war_warning_hint') }}
-    </div>
-    <div
-      v-else-if="stage === RoomGameStage.PLANNING && isStartWarDisabled"
-      class="hint blocked"
-    >
-      {{ startWarBlockedReason }}
-    </div>
+    <template v-if="!readonly">
+      <button
+        class="danger"
+        :class="{ warning: isStartWarWarning }"
+        @click="startWar"
+        v-if="stage === RoomGameStage.PLANNING"
+        :disabled="isStartWarDisabled"
+        :title="startWarHintText || undefined"
+      >
+        ⚔️ {{ t('tools.admin.start_war') }}
+      </button>
+      <div
+        v-if="stage === RoomGameStage.PLANNING && isStartWarWarning"
+        class="hint warning"
+      >
+        ⚠️ {{ startWarWarningReason }}
+        <br>
+        {{ t('tools.admin.start_war_warning_hint') }}
+      </div>
+      <div
+        v-else-if="stage === RoomGameStage.PLANNING && isStartWarDisabled"
+        class="hint blocked"
+      >
+        {{ startWarBlockedReason }}
+      </div>
 
-    <button class="danger" @click="endWar" v-if="stage === RoomGameStage.WAR">
-      ⚔️ {{ t('tools.admin.end_war') }}
-    </button>
+      <button class="danger" @click="endWar" v-if="stage === RoomGameStage.WAR">
+        ⚔️ {{ t('tools.admin.end_war') }}
+      </button>
 
-    <button @click="copyTeamLink(Team.ADMIN)">
-      <span v-if="copiedTeam === Team.ADMIN">✅ {{ t('copied') }}</span>
-      <span v-else>🔗 {{ t('tools.admin.copy_team_link') }} {{ t('team.admin') }}</span>
-    </button>
+      <button @click="copyTeamLink(Team.ADMIN)">
+        <span v-if="copiedTeam === Team.ADMIN">✅ {{ t('copied') }}</span>
+        <span v-else>🔗 {{ t('tools.admin.copy_team_link') }} {{ t('team.admin') }}</span>
+      </button>
 
-    <button @click="copyTeamLink(Team.RED)">
-      <span v-if="copiedTeam === Team.RED">✅ {{ t('copied') }}</span>
-      <span v-else>
-        🔗 {{ t('tools.admin.copy_team_link') }}
-        <span style="color:#ef4444">{{ t('team.red') }}</span>
-      </span>
-    </button>
+      <button @click="copyTeamLink(Team.RED)">
+        <span v-if="copiedTeam === Team.RED">✅ {{ t('copied') }}</span>
+        <span v-else>
+          🔗 {{ t('tools.admin.copy_team_link') }}
+          <span style="color:#ef4444">{{ t('team.red') }}</span>
+        </span>
+      </button>
 
-    <button @click="copyTeamLink(Team.BLUE)">
-      <span v-if="copiedTeam === Team.BLUE">✅ {{ t('copied') }}</span>
-      <span v-else>
-        🔗 {{ t('tools.admin.copy_team_link') }}
-        <span style="color:#3a82f6">{{ t('team.blue') }}</span>
-      </span>
-    </button>
+      <button @click="copyTeamLink(Team.BLUE)">
+        <span v-if="copiedTeam === Team.BLUE">✅ {{ t('copied') }}</span>
+        <span v-else>
+          🔗 {{ t('tools.admin.copy_team_link') }}
+          <span style="color:#3a82f6">{{ t('team.blue') }}</span>
+        </span>
+      </button>
+    </template>
 
     <button @click="openChart">
       📈 {{ t('tools.chart') }}
@@ -227,7 +238,7 @@ onUnmounted(() => {
 
     <BattleLog v-if="isLogsOpen" />
     <ChartTool v-if="isChartOpen" @close="closeChart" />
-    <AdminSettingsModal v-if="isSettingsOpen" @close="closeSettings" />
+    <AdminSettingsModal v-if="isSettingsOpen" :readonly="readonly" @close="closeSettings" />
   </div>
 </template>
 

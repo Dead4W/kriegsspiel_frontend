@@ -8,6 +8,12 @@ import { getTeamSpawnRects } from '@/game/planningSpawns'
 type TeamKey = Team.RED | Team.BLUE
 type Point = { x: number; y: number }
 
+const props = withDefaults(defineProps<{
+  readonly?: boolean
+}>(), {
+  readonly: false,
+})
+
 const emit = defineEmits<{
   (e: 'capture-mode-change', hidden: boolean): void
 }>()
@@ -56,6 +62,7 @@ function normalizeRect(from: Point, to: Point): SpawnRect {
 }
 
 function patchPerTeamSettings(team: TeamKey, nextSpawns: SpawnRect[]) {
+  if (props.readonly) return
   const payload = {
     [team]: {
       spawns: nextSpawns,
@@ -143,6 +150,7 @@ function onCaptureKeydown(e: KeyboardEvent) {
 }
 
 function beginCapture(team: TeamKey) {
+  if (props.readonly) return
   if (isCapturing.value) return
   isCapturing.value = true
   captureTeam.value = team
@@ -183,7 +191,12 @@ onBeforeUnmount(() => {
       >
         <div class="team-header">
           <div class="team-title">{{ team.label }}</div>
-          <button type="button" class="capture-btn" @click="beginCapture(team.key)">
+          <button
+            v-if="!readonly"
+            type="button"
+            class="capture-btn"
+            @click="beginCapture(team.key)"
+          >
             {{ t('tools.admin.settings_modal.spawn.add') }}
           </button>
         </div>
@@ -202,7 +215,12 @@ onBeforeUnmount(() => {
               #{{ index + 1 }}
               [{{ spawn.from.x }}, {{ spawn.from.y }}] → [{{ spawn.to.x }}, {{ spawn.to.y }}]
             </span>
-            <button type="button" class="remove-btn" @click="removeSpawn(team.key, index)">
+            <button
+              v-if="!readonly"
+              type="button"
+              class="remove-btn"
+              @click="removeSpawn(team.key, index)"
+            >
               {{ t('tools.admin.settings_modal.spawn.remove') }}
             </button>
           </div>

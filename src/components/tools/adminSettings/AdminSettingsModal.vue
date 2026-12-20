@@ -10,6 +10,12 @@ import UnitLimitsSettingsTab from '@/components/tools/adminSettings/tabs/UnitLim
 
 type SettingsTab = 'room' | 'briefing' | 'spawn' | 'active_zone' | 'mission' | 'unit_limits'
 
+const props = withDefaults(defineProps<{
+  readonly?: boolean
+}>(), {
+  readonly: false,
+})
+
 const emit = defineEmits<{
   (e: 'close'): void
 }>()
@@ -151,19 +157,23 @@ watch(isCaptureHidden, (hidden) => {
         <RoomSettingsTab v-if="activeTab === 'room'" />
         <SpawnSettingsTab
           v-if="activeTab === 'spawn'"
+          :readonly="props.readonly"
           @capture-mode-change="onCaptureModeChange"
         />
         <ActiveZoneSettingsTab
           v-if="activeTab === 'active_zone'"
+          :readonly="props.readonly"
           @capture-mode-change="onCaptureModeChange"
         />
         <UnitLimitsSettingsTab
           v-if="activeTab === 'unit_limits'"
+          :readonly="props.readonly"
           @capture-mode-change="onCaptureModeChange"
         />
-        <BriefingSettingsTab v-if="activeTab === 'briefing'" />
+        <BriefingSettingsTab v-if="activeTab === 'briefing'" :readonly="props.readonly" />
         <MissionSettingsTab
           v-if="activeTab === 'mission'"
+          :readonly="props.readonly"
           @capture-mode-change="onCaptureModeChange"
         />
       </div>

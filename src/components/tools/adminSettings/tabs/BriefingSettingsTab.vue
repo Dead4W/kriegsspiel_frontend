@@ -8,6 +8,12 @@ import { Team } from '@/enums/teamKeys'
 type TeamSettings = Record<string, unknown> & { briefing?: string }
 type TeamSettingsMap = Record<string, TeamSettings>
 
+const props = withDefaults(defineProps<{
+  readonly?: boolean
+}>(), {
+  readonly: false,
+})
+
 const { t } = useI18n()
 
 const perTeamSettings = computed<TeamSettingsMap>(() => {
@@ -35,6 +41,7 @@ watch([redBriefing, blueBriefing], () => {
 })
 
 function saveBriefing() {
+  if (props.readonly) return
   const payload = {
     [Team.RED]: {
       ...(perTeamSettings.value[Team.RED] || {}),
@@ -94,6 +101,7 @@ function renderMarkdown(text: string): string {
             v-model="redBriefing"
             rows="7"
             :placeholder="t('tools.admin.settings_modal.briefing.placeholder')"
+            :readonly="readonly"
             v-show="!isPreviewVisible"
           />
           <div
@@ -109,6 +117,7 @@ function renderMarkdown(text: string): string {
             v-model="blueBriefing"
             rows="7"
             :placeholder="t('tools.admin.settings_modal.briefing.placeholder')"
+            :readonly="readonly"
             v-show="!isPreviewVisible"
           />
           <div
@@ -128,6 +137,7 @@ function renderMarkdown(text: string): string {
           }}
         </button>
         <button
+          v-if="!readonly"
           type="button"
           class="save-button"
           :class="{ saved: isSaved }"

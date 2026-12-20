@@ -23,6 +23,12 @@ type Mission = {
 const MISSION_TYPES: MissionType[] = ['destroy', 'defend', 'capture']
 const DEFAULT_RADIUS_METERS = 200
 
+const props = withDefaults(defineProps<{
+  readonly?: boolean
+}>(), {
+  readonly: false,
+})
+
 const emit = defineEmits<{
   (e: 'capture-mode-change', hidden: boolean): void
 }>()
@@ -74,6 +80,7 @@ function isIncomplete(mission: Mission): boolean {
 }
 
 function save(team: TeamKey) {
+  if (props.readonly) return
   const mission = missions.value[team]
   if (isIncomplete(mission)) return
 
@@ -138,6 +145,7 @@ function onPickKeydown(e: KeyboardEvent) {
 }
 
 function beginPicking(team: TeamKey) {
+  if (props.readonly) return
   if (isPicking.value) return
   isPicking.value = true
   pickTeam.value = team
@@ -173,14 +181,19 @@ onBeforeUnmount(() => {
       >
         <div class="team-header">
           <div class="team-title">{{ team.label }}</div>
-          <button type="button" class="clear-btn" @click="clear(team.key)">
+          <button
+            v-if="!readonly"
+            type="button"
+            class="clear-btn"
+            @click="clear(team.key)"
+          >
             {{ t('tools.admin.settings_modal.mission.clear') }}
           </button>
         </div>
 
         <label class="field">
           <span class="field-label">{{ t('tools.admin.settings_modal.mission.type_label') }}</span>
-          <select v-model="missions[team.key].type">
+          <select v-model="missions[team.key].type" :disabled="readonly">
             <option v-for="type in MISSION_TYPES" :key="type" :value="type">
               {{ t(`tools.admin.settings_modal.mission.types.${type}`) }}
             </option>
@@ -195,7 +208,12 @@ onBeforeUnmount(() => {
                 [{{ missions[team.key].point!.x }}, {{ missions[team.key].point!.y }}]
               </span>
               <span v-else class="empty">{{ t('tools.admin.settings_modal.mission.point_empty') }}</span>
-              <button type="button" class="capture-btn" @click="beginPicking(team.key)">
+              <button
+                v-if="!readonly"
+                type="button"
+                class="capture-btn"
+                @click="beginPicking(team.key)"
+              >
                 {{ t('tools.admin.settings_modal.mission.pick') }}
               </button>
             </div>
@@ -203,7 +221,7 @@ onBeforeUnmount(() => {
 
           <label class="field">
             <span class="field-label">{{ t('tools.admin.settings_modal.mission.radius_label') }}</span>
-            <input v-model.number="missions[team.key].radiusMeters" type="number" min="1" />
+            <input v-model.number="missions[team.key].radiusMeters" type="number" min="1" :disabled="readonly" />
           </label>
         </template>
 
@@ -212,11 +230,13 @@ onBeforeUnmount(() => {
           <input
             v-model="missions[team.key].byTime"
             type="text"
+            :disabled="readonly"
             :placeholder="t('tools.admin.settings_modal.mission.by_time_placeholder')"
           />
         </label>
 
         <button
+          v-if="!readonly"
           type="button"
           class="save-button"
           :class="{ saved: isSaved }"

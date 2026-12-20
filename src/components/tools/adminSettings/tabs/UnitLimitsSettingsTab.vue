@@ -19,6 +19,12 @@ type TeamKey = Team.RED | Team.BLUE
 /** What a limit input holds: a count, or nothing at all for "no limit". */
 type LimitDraft = Record<string, number | ''>
 
+const props = withDefaults(defineProps<{
+  readonly?: boolean
+}>(), {
+  readonly: false,
+})
+
 const emit = defineEmits<{
   (e: 'capture-mode-change', hidden: boolean): void
 }>()
@@ -86,6 +92,7 @@ function payloadFor(draft: LimitDraft): Record<string, number> {
 }
 
 function save() {
+  if (props.readonly) return
   const payload = {
     [Team.RED]: payloadFor(limits.value[Team.RED]),
     [Team.BLUE]: payloadFor(limits.value[Team.BLUE]),
@@ -167,6 +174,7 @@ onBeforeUnmount(() => {
                   v-model.number="limits[team.key][unit.type]"
                   type="number"
                   min="0"
+                  :disabled="readonly"
                   :class="{ overspent: isOverspent(team.key, unit.type) }"
                   :placeholder="t('tools.admin.settings_modal.unit_limits.unlimited')"
                 />
@@ -177,7 +185,7 @@ onBeforeUnmount(() => {
         </tbody>
       </table>
 
-      <div class="actions">
+      <div v-if="!readonly" class="actions">
         <button type="button" class="secondary-btn" @click="mirrorToOtherTeam(Team.RED)">
           {{ t('tools.admin.settings_modal.unit_limits.mirror_red') }}
         </button>
@@ -190,6 +198,7 @@ onBeforeUnmount(() => {
       </div>
 
       <button
+        v-if="!readonly"
         type="button"
         class="save-button"
         :class="{ saved: isSaved }"

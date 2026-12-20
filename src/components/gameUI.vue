@@ -266,7 +266,7 @@ onUnmounted(() => {
       </button>
 
       <button
-        v-if="isAdminTeam()"
+        v-if="isAdminOrSpectatorTeam()"
         :class="{ active: activeTool === Tools.ADMIN }"
         @pointerdown.stop.prevent
         @click="toggle($event, Tools.ADMIN)"
@@ -336,8 +336,9 @@ onUnmounted(() => {
     />
 
     <AdminTool
-      v-if="isAdminTeam() && activeTool === Tools.ADMIN"
+      v-if="isAdminOrSpectatorTeam() && activeTool === Tools.ADMIN"
       class="no-select"
+      :readonly="!isAdminTeam()"
     />
 
     <!-- Инструменты -->

@@ -346,7 +346,7 @@ onUnmounted(() => {
               :key="statKey"
               class="stat-mod"
             >
-              <label>{{ t(`stat.${statKey}`) }}</label>
+              <label>{{ statKey === 'speed' ? t('stat.speed_m_per_min') : t(`stat.${statKey}`) }}</label>
 
               <!-- main stat text -->
               <div class="stat-value">
@@ -501,7 +501,8 @@ onUnmounted(() => {
 }
 
 .stat-mod label {
-  width: 90px;
+  width: 112px;
+  flex-shrink: 0;
 }
 
 .stat-mod .final {

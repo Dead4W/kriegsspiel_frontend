@@ -735,6 +735,7 @@
     "ammo": "Патроны",
     "fatigue": "Усталость",
     "speed": "Скорость",
+    "speed_m_per_min": "Скорость (м/мин)",
     "takeDamageMod": "Вход. урон",
     "attackRange": "Даль. атаки",
     "visionRange": "Даль. обзора",

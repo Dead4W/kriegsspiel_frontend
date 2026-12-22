@@ -501,7 +501,7 @@ onUnmounted(() => {
 }
 
 .stat-mod label {
-  width: 112px;
+  width: 128px;
   flex-shrink: 0;
 }
 

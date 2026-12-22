@@ -729,7 +729,7 @@
     "ammo": "Ammo",
     "fatigue": "Fatigue",
     "speed": "Speed",
-    "speed_m_per_min": "Speed (m/min)",
+    "speed_m_per_min": "Speed (meters/min)",
     "takeDamageMod": "Take damage",
     "attackRange": "Attack range",
     "visionRange": "Vision range",

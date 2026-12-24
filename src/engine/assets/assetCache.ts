@@ -5,6 +5,14 @@ const STORED_HEADER_NAMES = ["content-type", "last-modified", "etag", "content-l
 
 export type AssetProgress = (percent: number) => void
 
+type InflightAssetLoad = {
+  promise: Promise<Blob>
+  listeners: Set<AssetProgress>
+  lastProgress: number
+}
+
+const inflightAssetLoads = new Map<string, InflightAssetLoad>()
+
 export function toAbsoluteAssetUrl(url: string): string {
   try {
     return new URL(url, window.location.href).toString()
@@ -18,7 +26,43 @@ export async function fetchCachedBlobWithFallback(
   onProgress?: AssetProgress
 ): Promise<Blob> {
   const cacheKey = toAbsoluteAssetUrl(url)
+  const inflight = inflightAssetLoads.get(cacheKey)
+  if (inflight) {
+    if (onProgress) {
+      inflight.listeners.add(onProgress)
+      if (inflight.lastProgress > 0) onProgress(inflight.lastProgress)
+    }
+    try {
+      return await inflight.promise
+    } finally {
+      if (onProgress) inflight.listeners.delete(onProgress)
+    }
+  }
 
+  const listeners = new Set<AssetProgress>()
+  if (onProgress) listeners.add(onProgress)
+
+  const load: InflightAssetLoad = {
+    promise: Promise.resolve(null as unknown as Blob),
+    listeners,
+    lastProgress: 0,
+  }
+  load.promise = loadCachedBlobWithFallback(url, cacheKey, (percent) => {
+    load.lastProgress = percent
+    for (const listener of load.listeners) listener(percent)
+  }).finally(() => {
+    inflightAssetLoads.delete(cacheKey)
+  })
+  inflightAssetLoads.set(cacheKey, load)
+
+  return await load.promise
+}
+
+async function loadCachedBlobWithFallback(
+  url: string,
+  cacheKey: string,
+  onProgress?: AssetProgress
+): Promise<Blob> {
   try {
     return await fetchCachedBlob(url, cacheKey, onProgress)
   } catch {

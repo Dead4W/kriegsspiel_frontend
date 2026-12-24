@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import {useI18n} from 'vue-i18n'
 import { loadRoom as apiLoadRoom } from '@/api/client'
@@ -16,6 +16,7 @@ import {Team} from '@/enums/teamKeys'
 import {RoomStage} from '@/enums/roomStage'
 import type { RoomData } from '@/structures/room'
 import { applyRoomMatchSchedule } from '@/game/matchSchedule'
+import { fetchCachedBlobWithFallback } from '@/engine/assets/assetCache'
 
 /* ================== state ================== */
 
@@ -57,20 +58,15 @@ const FOREST_PREVIEW_PIXEL_COLS = 96
 const FOREST_PREVIEW_PIXEL_ROWS = 54
 const FOREST_PREVIEW_PIXEL_TOTAL = FOREST_PREVIEW_PIXEL_COLS * FOREST_PREVIEW_PIXEL_ROWS
 
-const mapPreviewUrl = computed(() => {
-  const mapUrl = roomData.value?.options?.mapUrl
-  if (typeof mapUrl !== 'string') return ''
-  return mapUrl.trim()
-})
-const heightPreviewUrl = computed(() => {
-  const url = roomData.value?.options?.heightMapUrl
-  if (typeof url !== 'string') return ''
-  return url.trim()
-})
+const mapPreviewSourceUrl = computed(() => resolveLoadingPreviewUrl('map'))
+const heightPreviewSourceUrl = computed(() => resolveLoadingPreviewUrl('height'))
+const mapPreviewUrl = ref('')
+const heightPreviewUrl = ref('')
 const isMapPreviewVisible = ref(true)
 const isHeightPreviewVisible = ref(true)
 const hasMapPreview = computed(() => Boolean(mapPreviewUrl.value) && isMapPreviewVisible.value)
 const hasHeightPreview = computed(() => Boolean(heightPreviewUrl.value) && isHeightPreviewVisible.value)
+let previewLoadId = 0
 
 const showHeightPreviewLayer = computed(() => {
   if (!hasHeightPreview.value) return false
@@ -146,12 +142,14 @@ const forestPixels = computed(() => {
   })
 })
 
-watch(mapPreviewUrl, () => {
+watch(mapPreviewSourceUrl, () => {
   isMapPreviewVisible.value = true
+  void loadPreviewImage('map')
 })
 
-watch(heightPreviewUrl, () => {
+watch(heightPreviewSourceUrl, () => {
   isHeightPreviewVisible.value = true
+  void loadPreviewImage('height')
 })
 
 /* ================== helpers ================== */
@@ -304,11 +302,62 @@ function onHeightPreviewError() {
   isHeightPreviewVisible.value = false
 }
 
+function resolveLoadingPreviewUrl(kind: 'map' | 'height'): string {
+  const options = roomData.value?.options
+  if (!options) return ''
+
+  if (window.location.hostname === 'localhost') {
+    return kind === 'map' ? '/assets/default_map.jpeg' : '/assets/default_height_map.png'
+  }
+
+  const mapUrl = typeof options.mapUrl === 'string' ? options.mapUrl.trim() : ''
+  const heightMapUrl = typeof options.heightMapUrl === 'string' ? options.heightMapUrl.trim() : ''
+  if (kind === 'map') {
+    return mapUrl || 'https://dead4w.github.io/kriegsspiel_frontend/public/assets/default_map.jpeg'
+  }
+  if (heightMapUrl) return heightMapUrl
+  if (!mapUrl) {
+    return 'https://dead4w.github.io/kriegsspiel_frontend/public/assets/default_height_map.png'
+  }
+  return ''
+}
+
+function revokePreviewUrl(url: string) {
+  if (url.startsWith('blob:')) URL.revokeObjectURL(url)
+}
+
+async function loadPreviewImage(kind: 'map' | 'height') {
+  const sourceUrl = kind === 'map' ? mapPreviewSourceUrl.value : heightPreviewSourceUrl.value
+  const target = kind === 'map' ? mapPreviewUrl : heightPreviewUrl
+  const loadId = previewLoadId
+  revokePreviewUrl(target.value)
+  target.value = ''
+  if (!sourceUrl) return
+
+  try {
+    const blob = await fetchCachedBlobWithFallback(sourceUrl)
+    if (loadId !== previewLoadId) return
+    const currentSource = kind === 'map' ? mapPreviewSourceUrl.value : heightPreviewSourceUrl.value
+    if (currentSource !== sourceUrl) return
+    target.value = URL.createObjectURL(blob)
+  } catch {
+    if (loadId !== previewLoadId) return
+    if (kind === 'map') isMapPreviewVisible.value = false
+    else isHeightPreviewVisible.value = false
+  }
+}
+
 /* ================== lifecycle ================== */
 
 onMounted(() => {
   syncDarkTheme()
   loadRoom()
+})
+
+onBeforeUnmount(() => {
+  previewLoadId += 1
+  revokePreviewUrl(mapPreviewUrl.value)
+  revokePreviewUrl(heightPreviewUrl.value)
 })
 </script>
 

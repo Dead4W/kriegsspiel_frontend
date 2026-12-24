@@ -167,4 +167,38 @@ describe("fetchCachedBlobWithFallback", () => {
     expect(cached?.headers.get("Last-Modified")).toBe("Tue, 22 Dec 2026 07:08:29 GMT")
     expect(fetchMock.mock.calls.some((call) => String(call[0]).includes("/proxy/image?url="))).toBe(true)
   })
+
+  it("shares one download between parallel callers of the same URL", async () => {
+    let releaseGet: (() => void) | undefined
+    const getGate = new Promise<void>((resolve) => {
+      releaseGet = resolve
+    })
+
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "HEAD") {
+        return new Response(null, { status: 200 })
+      }
+      await getGate
+      return new Response("shared-map", {
+        status: 200,
+        headers: headers({
+          "Last-Modified": "Tue, 22 Dec 2026 07:08:29 GMT",
+          "Content-Length": "10",
+        }),
+      })
+    })
+
+    const firstProgress: number[] = []
+    const secondProgress: number[] = []
+    const first = fetchCachedBlobWithFallback(assetUrl, (percent) => firstProgress.push(percent))
+    const second = fetchCachedBlobWithFallback(assetUrl, (percent) => secondProgress.push(percent))
+    releaseGet?.()
+
+    const [firstBlob, secondBlob] = await Promise.all([first, second])
+    expect(await firstBlob.text()).toBe("shared-map")
+    expect(await secondBlob.text()).toBe("shared-map")
+    expect(fetchMock.mock.calls.filter((call) => call[1]?.method !== "HEAD")).toHaveLength(1)
+    expect(firstProgress.at(-1)).toBe(100)
+    expect(secondProgress.at(-1)).toBe(100)
+  })
 })

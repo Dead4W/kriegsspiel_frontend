@@ -26,6 +26,7 @@ import type {DirectViewObjectState} from "@/engine/types/directViewObjects.ts";
 import { getActiveZoneCameraBounds, isHypotheticalOpponentUnit, isPlanningUnitPlacementAllowed, isTeamSpawnAllowedForPlayer, isTeamUnitTypeSpawnAllowed } from '@/game/planningSpawns'
 import { markWarStarted } from '@/game/matchSchedule.ts'
 import { sealPlanningOrder } from '@/engine/world/planningOrderDelivery.ts'
+import { indexObjectMapPixels } from '@/engine/world/objectNavMeshIndex.ts'
 
 type worldevents = {
   changed: { reason: string }
@@ -143,29 +144,11 @@ function buildObjectNavMeshMap(
 ): ObjectNavMeshMap {
   const width = imageData.width
   const height = imageData.height
-  const pixelCount = width * height
-  const entityIdByPixel = new Uint8Array(pixelCount)
-  const entitiesById: string[] = ['']
-  const entityToId = new Map<string, number>()
-  const pixels = imageData.data
-
-  for (let pixelIndex = 0; pixelIndex < pixelCount; pixelIndex += 1) {
-    const rgbaIndex = pixelIndex * 4
-    const key = `${pixels[rgbaIndex]},${pixels[rgbaIndex + 1]},${pixels[rgbaIndex + 2]}`
-    const entity = colorToEntity.get(key)
-    if (!entity) continue
-
-    let entityId = entityToId.get(entity)
-    if (entityId == null) {
-      entityId = entitiesById.length
-      if (entityId > 255) {
-        throw new Error('[world] too many object-map entities for Uint8 nav-mesh (max 255)')
-      }
-      entityToId.set(entity, entityId)
-      entitiesById.push(entity)
-    }
-    entityIdByPixel[pixelIndex] = entityId
-  }
+  const { entityIdByPixel, entitiesById } = indexObjectMapPixels(
+    imageData.data,
+    width * height,
+    colorToEntity
+  )
 
   return {
     entitiesById,

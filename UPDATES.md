@@ -1,5 +1,6 @@
 [2026-12-24]
-- Maps - cache the map, height map, and objects map in the browser and refresh them when the file changes
+- Maps - cache the map, height map, and objects map in the browser for up to one day and refresh them when the file changes
+- Loading - maps load in parallel, object-map indexing is faster, and static assets use gzip with browser cache
 
 [2026-12-21]
 - Messenger - a route can be set even when the selected units are in direct view

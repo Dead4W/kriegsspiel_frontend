@@ -14,6 +14,43 @@ class MemoryCache {
     const key = typeof request === "string" ? request : request.url
     this.store.set(key, response)
   }
+
+  async delete(request: RequestInfo): Promise<boolean> {
+    const key = typeof request === "string" ? request : request.url
+    return this.store.delete(key)
+  }
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+function seedCachedAsset(
+  memoryCache: MemoryCache,
+  assetUrl: string,
+  body: string,
+  headerValues: Record<string, string>,
+  cachedAt = Date.now()
+): Promise<void> {
+  const cacheKey = toAbsoluteAssetUrl(assetUrl)
+  localStorage.setItem(
+    `kriegspiel-map-asset-meta:${cacheKey}`,
+    JSON.stringify({
+      lastModified: headerValues["Last-Modified"],
+      etag: headerValues.ETag,
+      cacheControl: headerValues["Cache-Control"],
+      cachedAt,
+      validatedAt: cachedAt,
+    })
+  )
+  return memoryCache.put(
+    cacheKey,
+    new Response(body, {
+      status: 200,
+      headers: headers({
+        ...headerValues,
+        "x-kriegspiel-cached-at": String(cachedAt),
+      }),
+    })
+  )
 }
 
 function headers(values: Record<string, string>): Headers {
@@ -28,6 +65,7 @@ describe("fetchCachedBlobWithFallback", () => {
   beforeEach(() => {
     memoryCache = new MemoryCache()
     fetchMock = vi.fn()
+    localStorage.clear()
     vi.stubGlobal("caches", {
       open: async () => memoryCache,
     })
@@ -35,6 +73,7 @@ describe("fetchCachedBlobWithFallback", () => {
   })
 
   afterEach(() => {
+    localStorage.clear()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
@@ -69,16 +108,10 @@ describe("fetchCachedBlobWithFallback", () => {
   })
 
   it("reuses the cached blob when HEAD Last-Modified is unchanged", async () => {
-    await memoryCache.put(
-      toAbsoluteAssetUrl(assetUrl),
-      new Response("cached-map", {
-        status: 200,
-        headers: headers({
-          "Last-Modified": "Tue, 22 Dec 2026 07:08:29 GMT",
-          "Content-Type": "image/jpeg",
-        }),
-      })
-    )
+    await seedCachedAsset(memoryCache, assetUrl, "cached-map", {
+      "Last-Modified": "Tue, 22 Dec 2026 07:08:29 GMT",
+      "Content-Type": "image/jpeg",
+    })
 
     fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
       if (init?.method === "HEAD") {
@@ -102,15 +135,9 @@ describe("fetchCachedBlobWithFallback", () => {
   })
 
   it("downloads a new blob when HEAD Last-Modified changes", async () => {
-    await memoryCache.put(
-      toAbsoluteAssetUrl(assetUrl),
-      new Response("old-map", {
-        status: 200,
-        headers: headers({
-          "Last-Modified": "Tue, 22 Dec 2026 07:08:29 GMT",
-        }),
-      })
-    )
+    await seedCachedAsset(memoryCache, assetUrl, "old-map", {
+      "Last-Modified": "Tue, 22 Dec 2026 07:08:29 GMT",
+    })
 
     fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
       if (init?.method === "HEAD") {
@@ -200,5 +227,73 @@ describe("fetchCachedBlobWithFallback", () => {
     expect(fetchMock.mock.calls.filter((call) => call[1]?.method !== "HEAD")).toHaveLength(1)
     expect(firstProgress.at(-1)).toBe(100)
     expect(secondProgress.at(-1)).toBe(100)
+  })
+
+  it("skips HEAD while the cached asset is still within max-age", async () => {
+    await seedCachedAsset(memoryCache, assetUrl, "fresh-map", {
+      "Last-Modified": "Tue, 22 Dec 2026 07:08:29 GMT",
+      "Cache-Control": "max-age=600",
+      "Content-Type": "image/jpeg",
+    })
+
+    fetchMock.mockImplementation(async () => {
+      throw new Error("network should not run for a fresh cached asset")
+    })
+
+    const blob = await fetchCachedBlobWithFallback(assetUrl)
+    expect(await blob.text()).toBe("fresh-map")
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("re-downloads the asset after the cache entry is older than one day", async () => {
+    await seedCachedAsset(
+      memoryCache,
+      assetUrl,
+      "expired-map",
+      {
+        "Last-Modified": "Tue, 22 Dec 2026 07:08:29 GMT",
+        "Content-Type": "image/jpeg",
+      },
+      Date.now() - DAY_MS - 1
+    )
+
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "HEAD") {
+        throw new Error("HEAD should not run for an expired cache entry")
+      }
+      return new Response("fresh-map", {
+        status: 200,
+        headers: headers({
+          "Last-Modified": "Tue, 22 Dec 2026 07:08:29 GMT",
+          "Content-Length": "9",
+        }),
+      })
+    })
+
+    const blob = await fetchCachedBlobWithFallback(assetUrl)
+    expect(await blob.text()).toBe("fresh-map")
+    expect(fetchMock.mock.calls.some((call) => call[1]?.cache === "reload")).toBe(true)
+
+    const cached = await memoryCache.match(toAbsoluteAssetUrl(assetUrl))
+    expect(await (await cached?.blob())?.text()).toBe("fresh-map")
+  })
+
+  it("does not reuse an expired cache entry when the network is unavailable", async () => {
+    await seedCachedAsset(
+      memoryCache,
+      assetUrl,
+      "expired-map",
+      {
+        "Last-Modified": "Tue, 22 Dec 2026 07:08:29 GMT",
+      },
+      Date.now() - DAY_MS - 1
+    )
+
+    fetchMock.mockImplementation(async () => {
+      throw new TypeError("Failed to fetch")
+    })
+
+    await expect(fetchCachedBlobWithFallback(assetUrl)).rejects.toThrow("asset_load_failed")
+    expect(await memoryCache.match(toAbsoluteAssetUrl(assetUrl))).toBeUndefined()
   })
 })

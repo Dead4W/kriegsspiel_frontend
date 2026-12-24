@@ -593,15 +593,6 @@ async function initWorld(room: RoomData) {
   const selectedResourcePackUrl =
     (room.resource_pack_url as string | undefined) ||
     defaultResourcePackUrl
-  try {
-    setStageProgress('resourcePack', 10)
-    await loadResourcePack(selectedResourcePackUrl)
-    markStageDone('resourcePack')
-  } catch (err) {
-    emit('error', 'error.resourcepack_load_failed', selectedResourcePackUrl)
-    throw err
-  }
-  preloadTextures()
 
   const map: mapmeta = {
     imageUrl: room.options.mapUrl,
@@ -611,42 +602,59 @@ async function initWorld(room: RoomData) {
     metersPerPixel: resolveRoomMetersPerPixel(room.options, null, defaultMetersPerPixel),
   }
 
-  let bitmap: ImageBitmap
-  try {
-    bitmap = await loadImageWithProgress(map.imageUrl, (p) => {
-      setStageProgress('mapImage', p)
-    })
-  } catch (err) {
-    emit('error', 'error.map_load_failed', map.imageUrl)
-    throw err
-  }
-  markStageDone('mapImage')
-
-  map.width = bitmap.width
-  map.height = bitmap.height
-
-  let bitmapHeightMap: ImageBitmap | null = null
-  if (map.heightMapUrl) {
+  const resourcePackTask = (async () => {
     try {
-      bitmapHeightMap = await loadImageWithProgress(map.heightMapUrl, (p) => {
+      setStageProgress('resourcePack', 10)
+      await loadResourcePack(selectedResourcePackUrl)
+      markStageDone('resourcePack')
+    } catch (err) {
+      emit('error', 'error.resourcepack_load_failed', selectedResourcePackUrl)
+      throw err
+    }
+    preloadTextures()
+  })()
+
+  const mapTask = (async () => {
+    try {
+      const loaded = await loadImageWithProgress(map.imageUrl, (p) => {
+        setStageProgress('mapImage', p)
+      })
+      markStageDone('mapImage')
+      return loaded
+    } catch (err) {
+      emit('error', 'error.map_load_failed', map.imageUrl)
+      throw err
+    }
+  })()
+
+  const heightMapTask = (async () => {
+    if (!map.heightMapUrl) {
+      markStageDone('heightMapImage')
+      return null
+    }
+    try {
+      const loaded = await loadImageWithProgress(map.heightMapUrl, (p) => {
         setStageProgress('heightMapImage', p)
       })
+      markStageDone('heightMapImage')
+      return loaded
     } catch (err) {
       emit('error', 'error.map_load_failed', `${map.imageUrl}\n${map.heightMapUrl}`)
       throw err
     }
-    markStageDone('heightMapImage')
-  } else {
-    markStageDone('heightMapImage')
-  }
+  })()
 
-  let objectMapBitmap: ImageBitmap | null = null
-  let objectMapMeta: Record<string, unknown> | null = null
-  if (hasObjectMap) {
+  const objectMapTask = (async () => {
+    if (!hasObjectMap) {
+      markStageDone('objectMapImage')
+      return null
+    }
     try {
-      objectMapBitmap = await loadImageWithProgress(selectedObjectMapUrl, (p) => {
+      const loaded = await loadImageWithProgress(selectedObjectMapUrl, (p) => {
         setStageProgress('objectMapImage', p)
       })
+      markStageDone('objectMapImage')
+      return loaded
     } catch (err) {
       const canUseDefaultObjectFallback =
         isDefaultMapSelected && normalizeAssetUrl(selectedObjectMapUrl) !== normalizeAssetUrl(defaultObjectMapUrl)
@@ -654,16 +662,25 @@ async function initWorld(room: RoomData) {
         emit('error', 'error.map_load_failed', selectedObjectMapUrl)
         throw err
       }
-      objectMapBitmap = await loadImageWithProgress(defaultObjectMapUrl, (p) => {
-        setStageProgress('objectMapImage', p)
-      }).catch((fallbackErr) => {
+      try {
+        const loaded = await loadImageWithProgress(defaultObjectMapUrl, (p) => {
+          setStageProgress('objectMapImage', p)
+        })
+        markStageDone('objectMapImage')
+        return loaded
+      } catch (fallbackErr) {
         emit('error', 'error.map_load_failed', selectedObjectMapUrl)
         throw fallbackErr
-      })
+      }
     }
-    markStageDone('objectMapImage')
+  })()
 
-    objectMapMeta = await runStageWithPulse(
+  const objectMapMetaTask = (async () => {
+    if (!hasObjectMap) {
+      markStageDone('objectMapMeta')
+      return null
+    }
+    const loaded = await runStageWithPulse(
       'objectMapMeta',
       15,
       92,
@@ -686,10 +703,19 @@ async function initWorld(room: RoomData) {
       }
     )
     markStageDone('objectMapMeta')
-  } else {
-    markStageDone('objectMapImage')
-    markStageDone('objectMapMeta')
-  }
+    return loaded
+  })()
+
+  const [, bitmap, bitmapHeightMap, objectMapBitmap, objectMapMeta] = await Promise.all([
+    resourcePackTask,
+    mapTask,
+    heightMapTask,
+    objectMapTask,
+    objectMapMetaTask,
+  ])
+
+  map.width = bitmap.width
+  map.height = bitmap.height
 
   const canUseObjectMapForForestRaycast = Boolean(objectMapBitmap && objectMapMeta)
   let forestMap: OffscreenCanvas | HTMLCanvasElement | null = null

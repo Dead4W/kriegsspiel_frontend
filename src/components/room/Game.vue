@@ -24,7 +24,7 @@ import {
 import { buildForestMap } from '@/engine/assets/mapforest.ts'
 import { preloadTextures } from '@/engine/assets/textures.ts'
 import { loadResourcePack } from '@/engine/assets/resourcepack.ts'
-import { toProxyAssetUrl } from '@/engine/assets/proxy.ts'
+import { loadObjectMapMeta } from '@/engine/assets/objectMapMeta.ts'
 import { applyRoomMatchSchedule } from '@/game/matchSchedule'
 
 const props = defineProps<{
@@ -469,125 +469,6 @@ function cleanup() {
   ready.value = false
 }
 
-async function loadJsonWithFallback(url: string) {
-  const toAbsoluteUrl = (value: string) => {
-    try {
-      return new URL(value, window.location.href).toString()
-    } catch {
-      return value
-    }
-  }
-
-  const loadSlimMetaInWorker = async <T extends Record<string, unknown>>(targetUrl: string): Promise<T> => {
-    if (typeof Worker === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') {
-      const response = await fetch(targetUrl)
-      if (!response.ok) throw new Error('object_map_meta_load_failed')
-      const parsed = (await response.json()) as Record<string, unknown>
-      const entityToColorRaw =
-        parsed && typeof parsed === 'object'
-          ? (parsed.entity_to_color as Record<string, unknown>)
-          : null
-      const entityToColor: Record<string, [number, number, number]> = {}
-      if (entityToColorRaw && typeof entityToColorRaw === 'object') {
-        for (const key of Object.keys(entityToColorRaw)) {
-          const color = entityToColorRaw[key]
-          if (!Array.isArray(color) || color.length < 3) continue
-          const r = Number(color[0])
-          const g = Number(color[1])
-          const b = Number(color[2])
-          if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) continue
-          entityToColor[key] = [
-            Math.max(0, Math.min(255, Math.round(r))),
-            Math.max(0, Math.min(255, Math.round(g))),
-            Math.max(0, Math.min(255, Math.round(b))),
-          ]
-        }
-      }
-      return ({
-        entity_to_color: entityToColor,
-        time: parsed?.time ?? parsed?.sunTime ?? parsed?.timeHours,
-      } as unknown) as T
-    }
-
-    const workerSource = `
-self.onmessage = async (event) => {
-  try {
-    const response = await fetch(event.data)
-    if (!response.ok) throw new Error('object_map_meta_load_failed')
-    const parsed = await response.json()
-    const entityToColorRaw =
-      parsed && typeof parsed === 'object' ? parsed.entity_to_color : null
-    const entityToColor = {}
-    if (entityToColorRaw && typeof entityToColorRaw === 'object') {
-      const keys = Object.keys(entityToColorRaw)
-      for (let i = 0; i < keys.length; i += 1) {
-        const key = keys[i]
-        const color = entityToColorRaw[key]
-        if (!Array.isArray(color) || color.length < 3) continue
-        const r = Number(color[0])
-        const g = Number(color[1])
-        const b = Number(color[2])
-        if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) continue
-        entityToColor[key] = [
-          Math.max(0, Math.min(255, Math.round(r))),
-          Math.max(0, Math.min(255, Math.round(g))),
-          Math.max(0, Math.min(255, Math.round(b))),
-        ]
-      }
-    }
-    self.postMessage({
-      ok: true,
-      data: {
-        entity_to_color: entityToColor,
-        time: parsed?.time ?? parsed?.sunTime ?? parsed?.timeHours,
-      },
-    })
-  } catch (error) {
-    self.postMessage({
-      ok: false,
-      error: error instanceof Error ? error.message : 'json_parse_failed',
-    })
-  }
-}
-`
-    const blobUrl = URL.createObjectURL(new Blob([workerSource], { type: 'application/javascript' }))
-
-    try {
-      const parsed = await new Promise<T>((resolve, reject) => {
-        const worker = new Worker(blobUrl)
-        worker.onmessage = (event: MessageEvent<{ ok: boolean; data?: T; error?: string }>) => {
-          worker.terminate()
-          if (event.data?.ok) {
-            resolve(event.data.data as T)
-            return
-          }
-          reject(new Error(event.data?.error || 'json_parse_failed'))
-        }
-        worker.onerror = () => {
-          worker.terminate()
-          reject(new Error('json_parse_failed'))
-        }
-        worker.postMessage(targetUrl)
-      })
-      return parsed
-    } finally {
-      URL.revokeObjectURL(blobUrl)
-    }
-  }
-
-  const tryLoad = async (targetUrl: string) => {
-    return await loadSlimMetaInWorker<Record<string, unknown>>(toAbsoluteUrl(targetUrl))
-  }
-
-  try {
-    return await tryLoad(url)
-  } catch {
-    const proxyUrl = toProxyAssetUrl(url)
-    if (!proxyUrl) throw new Error('object_map_meta_load_failed')
-    return await tryLoad(proxyUrl)
-  }
-}
-
 async function mountActiveBackend() {
   if (!w || !sceneAssets) return
   if (!allow3DRender() && currentBackend.value === '3d') {
@@ -788,7 +669,7 @@ async function initWorld(room: RoomData) {
       92,
       async () => {
         try {
-          return await loadJsonWithFallback(selectedObjectMapMetaUrl)
+          return await loadObjectMapMeta(selectedObjectMapMetaUrl)
         } catch (err) {
           const canUseDefaultObjectFallback =
             isDefaultMapSelected &&
@@ -797,7 +678,7 @@ async function initWorld(room: RoomData) {
             emit('error', 'error.map_load_failed', selectedObjectMapMetaUrl)
             throw err
           }
-          return await loadJsonWithFallback(defaultObjectMapMetaUrl).catch((fallbackErr) => {
+          return await loadObjectMapMeta(defaultObjectMapMetaUrl).catch((fallbackErr) => {
             emit('error', 'error.map_load_failed', selectedObjectMapMetaUrl)
             throw fallbackErr
           })

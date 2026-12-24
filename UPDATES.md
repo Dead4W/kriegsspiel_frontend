@@ -1,3 +1,6 @@
+[2026-12-24]
+- Maps - cache the map, height map, and objects map in the browser and refresh them when the file changes
+
 [2026-12-21]
 - Messenger - a route can be set even when the selected units are in direct view
 - Spectator - unit details show the command queue

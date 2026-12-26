@@ -2,6 +2,7 @@ import type { world } from '@/engine/world/world'
 import type { vec2 } from '@/engine/types'
 import { sub } from '@/engine/math'
 import { InputLifecycle } from '@/engine/input/lifecycle'
+import { capturePointer } from '@/engine/input/pointerCapture'
 import { canWriteGameState } from '@/game/roomGuards.ts'
 
 export function bindPointer(canvas: HTMLCanvasElement, w: world) {
@@ -41,7 +42,7 @@ export function bindPointer(canvas: HTMLCanvasElement, w: world) {
     current = last
 
     canvas.style.cursor = 'grabbing'
-    canvas.setPointerCapture(e.pointerId)
+    capturePointer(canvas, e.pointerId)
   }
   lifecycle.listen(canvas, 'pointerdown', onPointerDown)
 

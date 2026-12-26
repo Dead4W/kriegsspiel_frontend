@@ -1,6 +1,6 @@
 const RELOAD_KEY = 'kriegspiel:chunk-reload'
 
-function isChunkLoadError(error: unknown): boolean {
+export function isChunkLoadError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error ?? '')
   return (
     message.includes('Unable to preload CSS')
@@ -8,6 +8,7 @@ function isChunkLoadError(error: unknown): boolean {
     || message.includes('Importing a module script failed')
     || message.includes('error loading dynamically imported module')
     || message.includes('__vccOpts')
+    || message.includes("Couldn't resolve component")
   )
 }
 

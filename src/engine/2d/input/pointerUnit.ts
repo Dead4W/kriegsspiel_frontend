@@ -12,6 +12,7 @@ import {
   isPlayerDirectViewOrderContext
 } from "@/engine/units/directViewOrderRules.ts";
 import { InputLifecycle } from '@/engine/input/lifecycle'
+import { capturePointer, releasePointer } from '@/engine/input/pointerCapture'
 import { canWriteGameState } from '@/game/roomGuards.ts'
 import { canPlayerMutateUnit, wouldPlanningMoveOverlap } from '@/game/planningSpawns'
 import { clamp } from '@/engine/math'
@@ -375,7 +376,7 @@ export function bindUnitInteraction(
         dragOrigin.set(u.id, { ...origin })
       }
 
-      canvas.setPointerCapture(e.pointerId)
+      capturePointer(canvas, e.pointerId)
       w.events.emit('changed', { reason: 'select' })
       return
     }
@@ -404,7 +405,7 @@ export function bindUnitInteraction(
     }
 
 
-    canvas.setPointerCapture(e.pointerId)
+    capturePointer(canvas, e.pointerId)
   }
   lifecycle.listen(canvas, 'pointerdown', onPointerDown)
 
@@ -598,7 +599,7 @@ export function bindUnitInteraction(
 
      w.overlay.clear()
      if (pointerId != null) {
-       canvas.releasePointerCapture(pointerId)
+       releasePointer(canvas, pointerId)
      }
    }
   }

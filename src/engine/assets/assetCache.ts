@@ -3,6 +3,7 @@ import { toProxyAssetUrl } from "@/engine/assets/proxy.ts"
 const MAP_ASSET_CACHE = "kriegspiel-map-assets-v1"
 const MAP_ASSET_META_PREFIX = "kriegspiel-map-asset-meta:"
 const MAP_ASSET_CACHE_TTL_MS = 24 * 60 * 60 * 1000
+const MAP_ASSET_DEFAULT_FRESH_MS = 15 * 60 * 1000
 const CACHED_AT_HEADER = "x-kriegspiel-cached-at"
 const STORED_HEADER_NAMES = [
   "content-type",
@@ -257,9 +258,14 @@ function parseMaxAgeSeconds(cacheControl: string | undefined): number | null {
 
 function isAssetCacheFresh(meta: AssetCacheMeta | null): boolean {
   if (!meta?.validatedAt) return false
+  if (meta.cacheControl && /(?:^|,)\s*(?:no-store|no-cache)\b/i.test(meta.cacheControl)) {
+    return false
+  }
   const maxAgeSeconds = parseMaxAgeSeconds(meta.cacheControl)
-  if (maxAgeSeconds == null || maxAgeSeconds <= 0) return false
-  return Date.now() - meta.validatedAt < maxAgeSeconds * 1000
+  if (maxAgeSeconds != null && maxAgeSeconds > 0) {
+    return Date.now() - meta.validatedAt < maxAgeSeconds * 1000
+  }
+  return Date.now() - meta.validatedAt < MAP_ASSET_DEFAULT_FRESH_MS
 }
 
 function readCachedAt(

@@ -32,6 +32,10 @@ if (import.meta.env.VITE_SENTRY_DSN) {
     integrations: [
       Sentry.browserTracingIntegration({ router })
     ],
+    // HEAD responses keep the GET Content-Length, which Sentry treats as a downloaded payload.
+    ignoreSpans: [
+      { op: 'http.client', name: /^HEAD / },
+    ],
     beforeSend(event) {
       const url = event.request?.url ?? ''
       // Ultraviolet-style proxies rewrite asset URLs and produce unloadable chunks.

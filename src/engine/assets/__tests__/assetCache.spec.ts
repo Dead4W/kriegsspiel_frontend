@@ -22,13 +22,15 @@ class MemoryCache {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
+const STALE_MS = 16 * 60 * 1000
 
 function seedCachedAsset(
   memoryCache: MemoryCache,
   assetUrl: string,
   body: string,
   headerValues: Record<string, string>,
-  cachedAt = Date.now()
+  cachedAt = Date.now(),
+  validatedAt = cachedAt
 ): Promise<void> {
   const cacheKey = toAbsoluteAssetUrl(assetUrl)
   localStorage.setItem(
@@ -38,7 +40,7 @@ function seedCachedAsset(
       etag: headerValues.ETag,
       cacheControl: headerValues["Cache-Control"],
       cachedAt,
-      validatedAt: cachedAt,
+      validatedAt,
     })
   )
   return memoryCache.put(
@@ -108,10 +110,17 @@ describe("fetchCachedBlobWithFallback", () => {
   })
 
   it("reuses the cached blob when HEAD Last-Modified is unchanged", async () => {
-    await seedCachedAsset(memoryCache, assetUrl, "cached-map", {
-      "Last-Modified": "Tue, 22 Dec 2026 07:08:29 GMT",
-      "Content-Type": "image/jpeg",
-    })
+    await seedCachedAsset(
+      memoryCache,
+      assetUrl,
+      "cached-map",
+      {
+        "Last-Modified": "Tue, 22 Dec 2026 07:08:29 GMT",
+        "Content-Type": "image/jpeg",
+      },
+      Date.now(),
+      Date.now() - STALE_MS
+    )
 
     fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
       if (init?.method === "HEAD") {
@@ -135,9 +144,16 @@ describe("fetchCachedBlobWithFallback", () => {
   })
 
   it("downloads a new blob when HEAD Last-Modified changes", async () => {
-    await seedCachedAsset(memoryCache, assetUrl, "old-map", {
-      "Last-Modified": "Tue, 22 Dec 2026 07:08:29 GMT",
-    })
+    await seedCachedAsset(
+      memoryCache,
+      assetUrl,
+      "old-map",
+      {
+        "Last-Modified": "Tue, 22 Dec 2026 07:08:29 GMT",
+      },
+      Date.now(),
+      Date.now() - STALE_MS
+    )
 
     fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
       if (init?.method === "HEAD") {
@@ -227,6 +243,22 @@ describe("fetchCachedBlobWithFallback", () => {
     expect(fetchMock.mock.calls.filter((call) => call[1]?.method !== "HEAD")).toHaveLength(1)
     expect(firstProgress.at(-1)).toBe(100)
     expect(secondProgress.at(-1)).toBe(100)
+  })
+
+  it("skips HEAD while a cached asset without max-age is still recently validated", async () => {
+    await seedCachedAsset(memoryCache, assetUrl, "fresh-map", {
+      "Last-Modified": "Tue, 22 Dec 2026 07:08:29 GMT",
+      "Cache-Control": "private, must-revalidate",
+      "Content-Type": "image/jpeg",
+    })
+
+    fetchMock.mockImplementation(async () => {
+      throw new Error("network should not run for a recently validated cached asset")
+    })
+
+    const blob = await fetchCachedBlobWithFallback(assetUrl)
+    expect(await blob.text()).toBe("fresh-map")
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it("skips HEAD while the cached asset is still within max-age", async () => {

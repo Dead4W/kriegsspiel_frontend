@@ -4,16 +4,31 @@ import i18n from '@/i18n'
 import LocaleLayout from "@/views/layouts/LocaleLayout.vue";
 import { reloadOnChunkError } from '@/chunkReload'
 
-const HomeView = () => import('@/views/HomeView.vue')
-const CreateRoomView = () => import('@/views/CreateRoomView.vue')
-const RoomView = () => import('@/views/RoomView.vue')
-const AboutView  = () => import('@/views/AboutView.vue')
-const WikiView  = () => import('@/views/WikiView.vue')
-const CookiesView  = () => import('@/views/CookiesView.vue')
-const PrivacyView  = () => import('@/views/PrivacyView.vue')
-const NotFoundView = () => import('@/views/NotFoundView.vue')
-const ProfileView = () => import('@/views/ProfileView.vue')
-const ResourcePackCreatorView = () => import('@/views/ResourcePackCreatorView.vue')
+function lazyView<T>(loader: () => Promise<T>): () => Promise<T> {
+  return () =>
+    loader().then((mod) => {
+      if (!mod) {
+        const error = new Error("Couldn't resolve component")
+        reloadOnChunkError(error)
+        throw error
+      }
+      return mod
+    }).catch((error) => {
+      reloadOnChunkError(error)
+      throw error
+    })
+}
+
+const HomeView = lazyView(() => import('@/views/HomeView.vue'))
+const CreateRoomView = lazyView(() => import('@/views/CreateRoomView.vue'))
+const RoomView = lazyView(() => import('@/views/RoomView.vue'))
+const AboutView = lazyView(() => import('@/views/AboutView.vue'))
+const WikiView = lazyView(() => import('@/views/WikiView.vue'))
+const CookiesView = lazyView(() => import('@/views/CookiesView.vue'))
+const PrivacyView = lazyView(() => import('@/views/PrivacyView.vue'))
+const NotFoundView = lazyView(() => import('@/views/NotFoundView.vue'))
+const ProfileView = lazyView(() => import('@/views/ProfileView.vue'))
+const ResourcePackCreatorView = lazyView(() => import('@/views/ResourcePackCreatorView.vue'))
 
 const supportedLocales = ['ru', 'en']
 const defaultLocale = 'en'

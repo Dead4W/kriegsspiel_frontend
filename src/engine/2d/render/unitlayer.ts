@@ -297,10 +297,14 @@ export class unitlayer {
     ctx.rotate(angle)
     ctx.translate(-w / 2, -h / 2)
 
+    const strokeScale = cam.zoom * this.getUiScale()
     ctx.strokeStyle = 'black'
-    ctx.lineWidth = 1 * cam.zoom
+    ctx.lineWidth = Math.max(1, strokeScale)
     if (unit.hypothetical) {
-      ctx.setLineDash([4 * cam.zoom, 3 * cam.zoom])
+      ctx.setLineDash([
+        Math.max(3, 4 * strokeScale),
+        Math.max(2, 3 * strokeScale),
+      ])
     } else {
       ctx.setLineDash([])
     }

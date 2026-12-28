@@ -4,7 +4,7 @@ import {BaseCommand, CommandStatus} from "./baseCommand.ts";
 import {UnitCommandTypes} from "@/engine/units/enums/UnitCommandTypes.ts";
 import {unitType, type uuid} from "@/engine";
 import type {UnitAbilityType} from "@/engine/units/modifiers/UnitAbilityModifiers.ts";
-import { applyAutoEnvironment } from "@/engine/units/autoEnvironment.ts";
+import { applyAutoEnvironment, applyWaterCrossing } from "@/engine/units/autoEnvironment.ts";
 import { estimateMoveSeconds } from "@/engine/units/commands/moveEstimate.ts";
 
 export interface MoveCommandState {
@@ -66,6 +66,7 @@ export class MoveCommand extends BaseCommand<
     const dy = this.state.target.y - unit.pos.y
     const dist = Math.hypot(dx, dy)
     if (dist === 0) return
+    const from = { x: unit.pos.x, y: unit.pos.y }
 
     // Compared against the step rather than against `estimate`: the estimate
     // prices the whole leg, ground and tiredness ahead included, while a step
@@ -82,6 +83,7 @@ export class MoveCommand extends BaseCommand<
         y: unit.pos.y + (dy / dist) * stepPx,
       })
     }
+    if (!this.state.modifier) applyWaterCrossing(unit, from)
 
     if (this.isFinished(unit)) {
       unit.activateAbility(null)

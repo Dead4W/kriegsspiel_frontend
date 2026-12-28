@@ -1,11 +1,12 @@
 import type { vec2 } from "@/engine/types.ts";
 import type { world } from "@/engine/world/world.ts";
 import { debugPerformance } from "@/engine/debugPerformance.ts";
+import { findWaterCrossing, WATER_ENTITIES } from "@/engine/world/waterCrossing.ts";
 import { getEnvMultipliers } from "@/engine/units/modifiers/UnitEnvModifiers.ts";
 
 const SQRT2 = Math.SQRT2;
 const MAX_PATH_NODES = 200000;
-const BLOCKED_WATER_ENTITIES = new Set(["water", "river"]);
+const BLOCKED_WATER_ENTITIES = new Set(WATER_ENTITIES);
 const MIN_POINT_DISTANCE_PX = 10;
 const MAX_DIRECTION_DEVIATION_DEG = 4;
 const MAX_LATERAL_DEVIATION_PX = 4;
@@ -775,6 +776,32 @@ function removeBackwardLeadingOffset(from: vec2, path: vec2[], points: vec2[]): 
   return dedupeSequential(result);
 }
 
+/**
+ * The search never enters water, but straightening its path afterwards can cut
+ * a river bend. Wherever that happened the searched path is put back, with as
+ * few points as keep the way dry.
+ */
+function keepRouteDry(w: world, from: vec2, path: vec2[], points: vec2[]): vec2[] {
+  const result: vec2[] = [];
+  let cursor = from;
+  for (const point of points) {
+    if (findWaterCrossing(w, cursor, point)) {
+      const detour = path.slice(nearestPathIndex(path, cursor), nearestPathIndex(path, point));
+      let index = 0;
+      while (index < detour.length && findWaterCrossing(w, cursor, point)) {
+        let reach = index;
+        while (reach + 1 < detour.length && !findWaterCrossing(w, cursor, detour[reach + 1]!)) reach += 1;
+        cursor = detour[reach]!;
+        result.push({ x: cursor.x, y: cursor.y });
+        index = reach + 1;
+      }
+    }
+    result.push(point);
+    cursor = point;
+  }
+  return dedupeSequential(result);
+}
+
 function snapPointsToRoadCenters(w: world, points: vec2[]): vec2[] {
   return points.map((p) => {
     const nearestRoad = w.findNearestObjectPoint(
@@ -984,7 +1011,12 @@ export function buildRoadTurnRoutePoints(
       const metersPerPixel = Math.max(0.0001, Number(w.map.metersPerPixel) || 1);
       const maxStepPx = MAX_ASTAR_POINT_STEP_METERS / metersPerPixel;
       const withStepLimit = enforceMaxStepDistance(preprocessed, maxStepPx);
-      return removeBackwardLeadingOffset(from, path, dedupeSequential(withStepLimit));
+      return keepRouteDry(
+        w,
+        from,
+        path,
+        removeBackwardLeadingOffset(from, path, dedupeSequential(withStepLimit))
+      );
     });
     if (!deduped.length) {
       if (reachedGoal) return [{ x: to.x, y: to.y }];

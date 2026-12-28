@@ -371,6 +371,10 @@ export function processUnitCommands(worldInstance: world, dt: number) {
     const cannotAttackWhileMoving =
       isMoving && hasFormationTag(unit.getEffectiveFormation(), 'cant_attack');
 
+    // Attack targets are known now, including auto-attack refreshed this step,
+    // and are not on the unit until the queue is stored after the shot.
+    applyAutoEnvironment(unit, isMoving ? "moving" : "standing", commands);
+
     let leftDt = dt;
     const goodCommands = [];
     const postGoodCommands = [];

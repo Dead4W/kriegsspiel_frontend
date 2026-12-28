@@ -36,8 +36,12 @@ export type OrderCommand =
   | ChangeFormationCommand
   | FollowCommand
 
-/** A move may opt out of the road rebuild below. */
-export type PlannedMoveCommandState = MoveCommandState & { ignoreRoads?: boolean }
+export type PlannedMoveCommandState = MoveCommandState & {
+  /** The leg goes straight, off the roads. */
+  ignoreRoads?: boolean
+  /** The target already is a point of a built route, so it is not routed again. */
+  isRoutePoint?: boolean
+}
 
 /**
  * Turns serialized command states into command objects. Every type the engine
@@ -90,6 +94,12 @@ export function rebuildMoveCommandsWithRoadPath(
       continue
     }
     const moveState = command.getState().state as PlannedMoveCommandState
+    if (moveState.isRoutePoint) {
+      const { isRoutePoint: _, ...state } = moveState
+      rebuilt.push(new MoveCommand(state))
+      currentPoint = { x: state.target.x, y: state.target.y }
+      continue
+    }
     if (moveState.ignoreRoads) {
       rebuilt.push(command)
       currentPoint = { x: moveState.target.x, y: moveState.target.y }

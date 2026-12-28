@@ -1,5 +1,8 @@
 [2026-12-28]
 - Objects Map - railway uses the same movement stats, pathfinding, and 3D rendering as a regular road
+- Water - a unit loses half of its HP only when it really enters or crosses water; standing or marching along the bank costs nothing
+- Smart path - a straightened route no longer cuts through a river bend
+- Combat - artillery with `cant_attack_in_building` and `cant_attack_in_red_building` leaves the house while it has an attack target, even when standing on the building
 
 [2026-12-24]
 - Maps - cache the map, height map, and objects map in the browser for up to one day and refresh them when the file changes

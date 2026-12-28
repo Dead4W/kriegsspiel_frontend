@@ -2,11 +2,20 @@ import type { BaseUnit } from "@/engine/units/baseUnit.ts";
 import type { vec2 } from "@/engine/types.ts";
 import { getEnvironmentStates, hasEnvironmentStateTag } from "@/engine/resourcePack/environment.ts";
 import { getFormationTypes } from "@/engine/resourcePack/formations.ts";
-import { hasUnitTypeTag } from "@/engine/resourcePack/units.ts";
+import { getUnitTypeTags, hasUnitTypeTag } from "@/engine/resourcePack/units.ts";
 import { UnitCommandTypes } from "@/engine/units/enums/UnitCommandTypes.ts";
 import type { MoveCommandState } from "@/engine/units/commands/moveCommand.ts";
+import {
+  findWaterCrossing,
+  NEAR_OBJECT_DISTANCE_METERS,
+  WATER_ENTITIES,
+} from "@/engine/world/waterCrossing.ts";
 
-export const NEAR_OBJECT_DISTANCE_METERS = 50
+const CANT_ATTACK_IN_PREFIX = "cant_attack_in_"
+
+export { NEAR_OBJECT_DISTANCE_METERS }
+
+const WATER_ENV_IDS = ["in_water", "on_water", "in_river"]
 
 export type EnvMode = "moving" | "standing"
 
@@ -42,15 +51,15 @@ const OBJECT_ENV_PRIORITIES: Record<EnvMode, ObjectEnvironmentPriority[]> = {
     },
     ...ROAD_OBJECT_ENV_PRIORITIES,
     {
-      entities: ["water", "river"],
-      envIds: ["in_water", "on_water", "in_river"],
+      entities: WATER_ENTITIES,
+      envIds: WATER_ENV_IDS,
     },
   ],
   moving: [
     ...ROAD_OBJECT_ENV_PRIORITIES,
     {
-      entities: ["water", "river"],
-      envIds: ["in_water", "on_water", "in_river"],
+      entities: WATER_ENTITIES,
+      envIds: WATER_ENV_IDS,
     },
     {
       entities: ["forest"],
@@ -81,7 +90,9 @@ function resolveEnvironmentId(envCandidates: string[]): string | null {
 
 function hasNearbyEntityAt(pos: vec2, entities: string[], radiusPx: number): boolean {
   if (radiusPx <= 0) return false
-  return Boolean(window.ROOM_WORLD.findNearestObjectPoint(pos, entities, radiusPx))
+  // Standing on the bank is not being in the river: water has to be underfoot.
+  const reachPx = entities.every((entity) => WATER_ENTITIES.includes(entity)) ? 0 : radiusPx
+  return Boolean(window.ROOM_WORLD.findNearestObjectPoint(pos, entities, reachPx))
 }
 
 function resolveNearbyEnvironmentAt(
@@ -136,6 +147,56 @@ export function resolveEnvironmentAtPosition(pos: vec2, mode: EnvMode): string |
   return resolveEnvironmentForMode(mode, (entities) => hasNearbyEntityAt(pos, entities, radiusPx))
 }
 
+type UnitCommandQueue = ReturnType<BaseUnit["getCommands"]>
+
+/** Map entities named by `cant_attack_in_<entity>` on this unit type. */
+function getCantAttackInEntities(unit: BaseUnit): Set<string> {
+  const entities = new Set<string>()
+  for (const tag of getUnitTypeTags(unit.type)) {
+    const normalized = tag.toLowerCase()
+    if (!normalized.startsWith(CANT_ATTACK_IN_PREFIX)) continue
+    const entity = normalized.slice(CANT_ATTACK_IN_PREFIX.length).trim()
+    if (entity) entities.add(entity)
+  }
+  return entities
+}
+
+function hasLiveAttackTarget(unit: BaseUnit, commands: UnitCommandQueue): boolean {
+  for (const command of commands) {
+    if (command.type !== UnitCommandTypes.Attack) continue
+    if (!command.isFinished(unit)) return true
+  }
+  return false
+}
+
+/**
+ * Entities that must not count as the unit's environment while it has something to shoot.
+ * Standing on a forbidden entity then leaves that cover instead of firing from inside it.
+ */
+function getEntitiesIgnoredWhileAttacking(
+  unit: BaseUnit,
+  commands: UnitCommandQueue,
+): Set<string> | null {
+  const blocked = getCantAttackInEntities(unit)
+  if (!blocked.size || !hasLiveAttackTarget(unit, commands)) return null
+  return blocked
+}
+
+function resolveEnvironmentForUnit(
+  unit: BaseUnit,
+  mode: EnvMode,
+  commands: UnitCommandQueue,
+): string | null {
+  const blocked = getEntitiesIgnoredWhileAttacking(unit, commands)
+  if (!blocked) return resolveEnvironmentAtPosition(unit.pos, mode)
+
+  const radiusPx = getNearRadiusPx()
+  return resolveEnvironmentForMode(mode, (entities) => {
+    const allowed = entities.filter((entity) => !blocked.has(entity))
+    return allowed.length > 0 && hasNearbyEntityAt(unit.pos, allowed, radiusPx)
+  })
+}
+
 /** Every object-map entity the environment rules can react to. */
 export function getEnvironmentRelevantEntities(): string[] {
   const entities = new Set<string>()
@@ -164,6 +225,18 @@ function applyWaterEnvironmentPenalty(unit: BaseUnit, environment: string | null
   unit.hp = unit.hp / 2
   unit.hasInWater = true
   unit.setDirty()
+}
+
+/**
+ * Charges a unit for water it walked through between `from` and where it is
+ * now. Its environment is only read where a step ends, so a river crossed
+ * inside one step would otherwise cost nothing.
+ */
+export function applyWaterCrossing(unit: BaseUnit, from: vec2) {
+  if (unit.hasInWater || unit.manualEnvironment || !isObjectMapReady()) return
+  if (!hasUnitTypeTag(unit.type, "cant_swim")) return
+  if (!findWaterCrossing(window.ROOM_WORLD, from, unit.pos)) return
+  applyWaterEnvironmentPenalty(unit, resolveEnvironmentId(WATER_ENV_IDS))
 }
 
 function getFirstMoveCommandModifier(unit: BaseUnit): string | null {
@@ -216,7 +289,11 @@ function applyBridgeFormation(unit: BaseUnit, isMoving: boolean, radiusPx: numbe
   }
 }
 
-export function applyAutoEnvironment(unit: BaseUnit, mode: EnvMode): boolean {
+export function applyAutoEnvironment(
+  unit: BaseUnit,
+  mode: EnvMode,
+  commands: UnitCommandQueue = unit.getCommands(),
+): boolean {
   if (unit.manualEnvironment) {
     applyWaterEnvironmentPenalty(unit, unit.manualEnvironment)
     setEnvironmentState(unit, unit.manualEnvironment)
@@ -246,7 +323,7 @@ export function applyAutoEnvironment(unit: BaseUnit, mode: EnvMode): boolean {
   }
 
   const radiusPx = getNearRadiusPx()
-  const nextEnvironment = resolveEnvironmentAtPosition(unit.pos, mode)
+  const nextEnvironment = resolveEnvironmentForUnit(unit, mode, commands)
 
   applyWaterEnvironmentPenalty(unit, nextEnvironment)
   setEnvironmentState(unit, nextEnvironment)

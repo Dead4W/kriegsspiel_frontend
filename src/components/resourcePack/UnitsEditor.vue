@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { createUnitType } from '@/components/resourcePack/factories'
 import type {
@@ -93,6 +93,8 @@ function updateTitle(unit: ResourcePackUnitType, value: string) {
 }
 
 const unitTagOptions = ['cant_swim'] as const
+const CANT_ATTACK_IN_PREFIX = 'cant_attack_in_'
+const cantAttackInDrafts = reactive<Record<string, string>>({})
 
 function getTagOptions(unit: ResourcePackUnitType): string[] {
   const known = [...unitTagOptions]
@@ -119,6 +121,18 @@ function updateTag(unit: ResourcePackUnitType, tag: string, enabled: boolean) {
 
 function toggleTag(unit: ResourcePackUnitType, tag: string) {
   updateTag(unit, tag, !hasTag(unit, tag))
+}
+
+function addCantAttackIn(unit: ResourcePackUnitType, index: number) {
+  const key = getUnitRenderKey(unit, index)
+  let entity = (cantAttackInDrafts[key] ?? '').trim().toLowerCase().replace(/\s+/g, '_')
+  if (entity.startsWith(CANT_ATTACK_IN_PREFIX)) {
+    entity = entity.slice(CANT_ATTACK_IN_PREFIX.length)
+  }
+  entity = entity.replace(/[^a-z0-9_]/g, '')
+  if (!entity) return
+  updateTag(unit, `${CANT_ATTACK_IN_PREFIX}${entity}`, true)
+  cantAttackInDrafts[key] = ''
 }
 
 function updateStat(unit: ResourcePackUnitType, key: (typeof statKeys)[number], rawValue: string) {
@@ -445,6 +459,21 @@ function getStatLabel(statKey: (typeof statKeys)[number]): string {
               @click="toggleTag(unit, tag)"
             >
               {{ tag }}
+            </button>
+          </div>
+          <div class="tag-add-row">
+            <label class="field">
+              <span>{{ t('resourcePackCreator.unitsEditor.fields.cantAttackIn') }}</span>
+              <input
+                :value="cantAttackInDrafts[getUnitRenderKey(unit, index)] ?? ''"
+                autocomplete="off"
+                :placeholder="t('resourcePackCreator.unitsEditor.cantAttackInPlaceholder')"
+                @input="cantAttackInDrafts[getUnitRenderKey(unit, index)] = getEventValue($event)"
+                @keydown.enter.prevent="addCantAttackIn(unit, index)"
+              />
+            </label>
+            <button type="button" class="secondary compact-btn" @click="addCantAttackIn(unit, index)">
+              {{ t('resourcePackCreator.unitsEditor.addCantAttackIn') }}
             </button>
           </div>
         </section>
@@ -875,6 +904,14 @@ function getStatLabel(statKey: (typeof statKeys)[number]): string {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
+}
+
+.tag-add-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.35rem;
+  align-items: end;
+  margin-top: 0.55rem;
 }
 
 .tag-chip {

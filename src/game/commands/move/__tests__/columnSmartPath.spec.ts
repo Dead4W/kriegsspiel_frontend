@@ -21,7 +21,9 @@ import { getColumnSegmentRoutePoints } from "@/engine/units/formationMoveAlgorit
  * the goal. Straight lines in the resulting orders mean the road was ignored.
  */
 const roadPath = vi.hoisted(() => {
-  const entryDistance = 20;
+  // Farther than the clearance around a unit, within which route points are
+  // dropped: that is 0.45 of the 50 m collision range.
+  const entryDistance = 30;
   return {
     calls: [] as Array<{ from: { x: number; y: number }; to: { x: number; y: number } }>,
     build(from: { x: number; y: number }, to: { x: number; y: number }) {
@@ -215,7 +217,9 @@ describe("column smart path", () => {
       createUnit("5", 0, 120),
     ];
 
-    const route = buildSmartRoute(units, { x: 600, y: 300 });
+    // The last leg is longer than the column (four gaps of 50 m), so the tail
+    // has to pass the turn as well.
+    const route = buildSmartRoute(units, { x: 600, y: 500 });
     expect(route.length).toBeGreaterThan(2);
     orderColumnMove(units, route);
 

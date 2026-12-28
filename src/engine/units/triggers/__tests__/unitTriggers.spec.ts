@@ -104,6 +104,17 @@ describe("unit trigger evaluate", () => {
     expect(trigger.getState().fired).toBe(true);
   });
 
+  it("carries a request for a report from the order to the event", () => {
+    const state = normalizeUnitTriggerState({
+      type: "at_game_time",
+      atGameTime: "1882-06-12 10:00:00",
+      report: true,
+    })!;
+    expect(createUnitTrigger(state).evaluate(ctx())?.details).toMatchObject({ report: true });
+    const plain = normalizeUnitTriggerState({ type: "at_game_time", atGameTime: "1882-06-12 10:00:00" })!;
+    expect(createUnitTrigger(plain).evaluate(ctx())?.details).not.toHaveProperty("report");
+  });
+
   it("keeps periodic as a standing flag and does not emit from evaluate", () => {
     const trigger = createUnitTrigger({ type: UnitTriggerTypes.Periodic });
     expect(trigger.evaluate(ctx())).toBeNull();

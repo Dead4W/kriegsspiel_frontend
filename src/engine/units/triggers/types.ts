@@ -34,6 +34,8 @@ type TriggerSource = {
 export type AtGameTimeTriggerState = TriggerSource & {
   type: typeof UnitTriggerTypes.AtGameTime;
   atGameTime: string;
+  /** Set when the order asks to be told the situation at this time, changed or not. */
+  report?: boolean;
   fired?: boolean;
 };
 
@@ -80,6 +82,7 @@ export function normalizeUnitTriggerState(
     return {
       type: UnitTriggerTypes.AtGameTime,
       atGameTime,
+      ...(record.report === true ? { report: true } : {}),
       sourceMessageId: resolvedSource,
       fired: Boolean(record.fired),
     };

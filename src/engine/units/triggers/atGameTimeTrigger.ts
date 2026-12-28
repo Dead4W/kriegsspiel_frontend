@@ -28,6 +28,7 @@ export class AtGameTimeTrigger extends BaseTrigger<
       details: {
         atGameTime: this.state.atGameTime,
         currentGameTime: ctx.currentGameTime,
+        ...(this.state.report ? { report: true } : {}),
       },
     };
   }

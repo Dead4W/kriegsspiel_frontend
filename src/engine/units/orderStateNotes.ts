@@ -48,7 +48,7 @@ export type UnitOrderState = {
    * Replaces the unit's trigger list. An empty array clears them; the
    * field being absent leaves them alone.
    */
-  triggers?: Array<{ type: string; atGameTime?: string }>;
+  triggers?: Array<{ type: string; atGameTime?: string; report?: boolean }>;
 };
 
 function parseTriggersNote(notes: unknown, sourceMessageId: string): UnitOrderStateNotes["triggers"] {

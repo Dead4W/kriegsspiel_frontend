@@ -8,7 +8,7 @@ import {
 
 const { t, locale } = useI18n()
 import {useRoute, useRouter} from "vue-router";
-import { isAdminTeam } from "@/game/roomGuards.ts";
+import { isAdminOrSpectatorTeam } from "@/game/roomGuards.ts";
 
 
 const router = useRouter()
@@ -20,7 +20,7 @@ const isOpen = ref(false)
 const hasObjectMapRef = ref(false)
 let objectMapPresenceTimer: number | null = null
 
-const isAdmin = computed(() => isAdminTeam())
+const canUseAdminSettings = computed(() => isAdminOrSpectatorTeam())
 
 function hasObjectMap(): boolean {
   return hasObjectMapRef.value
@@ -326,7 +326,7 @@ watch(
       <hr v-if="item.kind === 'hr'" />
 
       <label
-        v-else-if="item.kind === 'checkbox' && (!item.adminOnly || isAdmin) && (item.visible?.() ?? true)"
+        v-else-if="item.kind === 'checkbox' && (!item.adminOnly || canUseAdminSettings) && (item.visible?.() ?? true)"
         class="setting"
         :class="{ indent: item.indent }"
       >

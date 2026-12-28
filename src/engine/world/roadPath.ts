@@ -15,6 +15,7 @@ const ROAD_COST_FACTOR_BY_ENTITY = new Map<string, number>([
   ["good_road", 0.1],
   ["bridge", 0.1],
   ["road", 0.25],
+  ["railway", 0.25],
   ["forest", 1.8],
   ["water", 16],
   ["river", 16],
@@ -23,7 +24,8 @@ const EMPTY_CELL_COST_FACTOR = 1.5;
 const UNKNOWN_ENTITY_COST_FACTOR = 2.0;
 const EMPTY_CELL_SPEED_FACTOR = 1.25;
 const EMPTY_NEAR_WATER_DANGER_RADIUS_METERS = 100;
-const ROAD_ENTITIES = new Set(["good_road", "bridge", "road"]);
+const ROAD_ENTITY_NAMES = ["good_road", "bridge", "road", "railway"];
+const ROAD_ENTITIES = new Set(ROAD_ENTITY_NAMES);
 const ROAD_EXIT_PENALTY = 8;
 const ROAD_ROUTE_NON_ROAD_FACTOR = 3.2;
 const ROAD_CENTER_SEARCH_RADIUS_PX = 18;
@@ -35,7 +37,7 @@ const PARTIAL_PATH_MIN_PROGRESS_PX = 3;
 const ENV_BY_ENTITY_CANDIDATES: Array<{ entities: string[]; envIds: string[] }> = [
   { entities: ["good_road"], envIds: ["on_good_road", "in_good_road"] },
   { entities: ["bridge"], envIds: ["on_good_road", "in_good_road"] },
-  { entities: ["road"], envIds: ["on_road", "in_road"] },
+  { entities: ["road", "railway"], envIds: ["on_road", "in_road"] },
   { entities: ["forest"], envIds: ["in_forest"] },
   { entities: ["water", "river"], envIds: ["in_water", "on_water", "in_river"] },
 ];
@@ -572,7 +574,7 @@ function isRoadIntersectionPoint(w: world, point: GridPoint): boolean {
 function resolveNearestRoadGridPoint(w: world, point: vec2): GridPoint | null {
   const nearestRoad = w.findNearestObjectPoint(
     point,
-    ["good_road", "bridge", "road"],
+    ROAD_ENTITY_NAMES,
     Math.max(2, ROAD_CENTER_LOCAL_RADIUS_PX)
   );
   if (!nearestRoad) return null;
@@ -777,7 +779,7 @@ function snapPointsToRoadCenters(w: world, points: vec2[]): vec2[] {
   return points.map((p) => {
     const nearestRoad = w.findNearestObjectPoint(
       p,
-      ["good_road", "bridge", "road"],
+      ROAD_ENTITY_NAMES,
       ROAD_CENTER_SEARCH_RADIUS_PX
     );
     if (!nearestRoad) return p;
@@ -786,7 +788,7 @@ function snapPointsToRoadCenters(w: world, points: vec2[]): vec2[] {
 
     const localCenter = w.findNearestObjectLocalCenter(
       p,
-      ["good_road", "bridge", "road"],
+      ROAD_ENTITY_NAMES,
       ROAD_CENTER_SEARCH_RADIUS_PX,
       ROAD_CENTER_LOCAL_RADIUS_PX
     )?.center;

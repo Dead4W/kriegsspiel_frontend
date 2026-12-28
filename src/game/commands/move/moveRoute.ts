@@ -145,8 +145,8 @@ function normalizeInitialRoutePoints(routePoints: vec2[], units: BaseUnit[], opt
 function snapTargetPos(world: MoveRouteWorld, mode: MoveMode, pos: vec2): vec2 {
   if (mode !== "column") return pos;
   return (
-    world.findNearestObjectLocalCenter(pos, ["good_road", "road"], 30, 12)?.center ??
-    world.findNearestObjectPoint(pos, ["good_road", "road"], 30) ??
+    world.findNearestObjectLocalCenter(pos, ["good_road", "road", "railway"], 30, 12)?.center ??
+    world.findNearestObjectPoint(pos, ["good_road", "road", "railway"], 30) ??
     pos
   );
 }

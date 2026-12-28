@@ -21,7 +21,7 @@ const ROAD_OBJECT_ENV_PRIORITIES: ObjectEnvironmentPriority[] = [
     envIds: ["on_good_road", "in_good_road"],
   },
   {
-    entities: ["road"],
+    entities: ["road", "railway"],
     envIds: ["on_road", "in_road"],
   },
 ]

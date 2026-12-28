@@ -1,6 +1,6 @@
 {
   "image": "/home/Dead4W/projects/python/kriegsspiel-3d/default_map.jpeg",
-  "mask_png": "/home/Dead4W/projects/python/kriegsspiel-3d/default_map_masks_new.png",
+  "mask_png": "/home/Dead4W/projects/python/kriegsspiel-3d/default_map_masks.png",
   "background_color": [
     0,
     0,
@@ -41,6 +41,11 @@
       234,
       20,
       255
+    ],
+    "railway": [
+      20,
+      255,
+      165
     ]
   },
   "entity_to_hex": {
@@ -50,6 +55,7 @@
     "river": "#ff1447",
     "building": "#148bff",
     "red_building": "#d0ff14",
-    "forest": "#ea14ff"
+    "forest": "#ea14ff",
+    "railway": "#14ffa5"
   }
 }

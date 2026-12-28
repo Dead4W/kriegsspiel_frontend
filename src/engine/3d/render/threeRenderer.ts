@@ -471,11 +471,18 @@ export class threeRenderer {
     const riverRaw = extractLayerPointsFromMask(parsedMask, 'river', riverSamplingStep)
     await this.yieldToMainThread()
 
+    const roadLayer = extractLayerPointsFromMask(parsedMask, 'road', roadSamplingStep)
+    const railwayLayer = extractLayerPointsFromMask(parsedMask, 'railway', roadSamplingStep)
+    const roadForBridgeLayer = extractLayerPointsFromMask(parsedMask, 'road', 1)
+    const railwayForBridgeLayer = extractLayerPointsFromMask(parsedMask, 'railway', 1)
     const roadDatasets = buildRoadDatasets(
       {
-        road: extractLayerPointsFromMask(parsedMask, 'road', roadSamplingStep),
+        road: { ...roadLayer, points: roadLayer.points.concat(railwayLayer.points) },
         goodRoad: extractLayerPointsFromMask(parsedMask, 'good_road', goodRoadSamplingStep),
-        roadForBridge: extractLayerPointsFromMask(parsedMask, 'road', 1),
+        roadForBridge: {
+          ...roadForBridgeLayer,
+          points: roadForBridgeLayer.points.concat(railwayForBridgeLayer.points),
+        },
         goodRoadForBridge: extractLayerPointsFromMask(parsedMask, 'good_road', 1),
       },
       { passes: 1, minNeighborsToKeep: 2, minNeighborsToAdd: 6, minComponentSize: 4 }

@@ -6,7 +6,8 @@ import { UnitCommandTypes } from "@/engine/units/enums/UnitCommandTypes.ts";
 import { createUnitCommand } from "@/engine/units/commands";
 import { MoveCommand } from "@/engine/units/commands/moveCommand.ts";
 import { rebuildMoveCommandsWithRoadPath } from "@/engine/units/orderApply.ts";
-import { hasUnitTypeTag } from "@/engine/resourcePack/units.ts";
+import { ChangeFormationCommand } from "@/engine/units/commands/changeFormationCommand.ts";
+import { getUnitFormationTypes, hasUnitTypeTag } from "@/engine/resourcePack/units.ts";
 import { findWaterCrossing } from "@/engine/world/waterCrossing.ts";
 import type { TriggerContext } from "@/engine/units/triggers/types.ts";
 import { isPointInsideActiveZone } from "@/game/planningSpawns.ts";
@@ -89,6 +90,46 @@ class Contact {
     return this.unit.getCommands().some((command) => (
       command.type === UnitCommandTypes.Move && !command.isFinished(this.unit)
     ));
+  }
+
+  changeFormation(next: string): void {
+    const { unit } = this;
+    if (!getUnitFormationTypes(unit.type).includes(next)) return;
+    const commands = unit.getCommands();
+    if (commands.some((command) => command.type === UnitCommandTypes.ChangeFormation)) return;
+    if (unit.getFormation() !== next) {
+      unit.setCommands([new ChangeFormationCommand({ newFormation: next, elapsed: 0 }), ...commands]);
+    }
+  }
+
+  formUp(): void {
+    const { script } = this;
+    if (!script.formations) return;
+    const { standing, moving, leaving } = script.formations;
+    this.changeFormation(!this.isMarching ? standing : script.phase === "leaving" ? leaving : moving);
+  }
+
+  arcTarget(): vec2 | null {
+    const { arc } = this.script;
+    if (!arc || !this.seen.length || this.enemies.length > 2 || this.seen.length !== this.enemies.length) return null;
+    const { facing, radiusMeters, offsetMeters } = arc;
+    const first = this.seen[0]!.pos;
+    const last = this.seen[this.seen.length - 1]!.pos;
+    if (this.meters(first, last) > 200 || this.nearestMeters < radiusMeters * 0.8) return null;
+    const centre = { x: (first.x + last.x) / 2, y: (first.y + last.y) / 2 };
+    const dx = centre.x - this.unit.pos.x;
+    const dy = centre.y - this.unit.pos.y;
+    if (dx * facing.x + dy * facing.y < 0.7 * Math.hypot(dx, dy)) return null;
+    const angle = -offsetMeters / radiusMeters;
+    const radius = radiusMeters / this.world.map.metersPerPixel;
+    const target = {
+      x: centre.x - radius * (facing.x * Math.cos(angle) - facing.y * Math.sin(angle)),
+      y: centre.y - radius * (facing.x * Math.sin(angle) + facing.y * Math.cos(angle)),
+    };
+    if (target.x < 0 || target.x >= this.world.map.width || target.y < 0 || target.y >= this.world.map.height
+      || this.meters(this.unit.pos, target) > 450 || !isPointInsideActiveZone(target)
+      || findWaterCrossing(this.world, this.unit.pos, target)) return null;
+    return target;
   }
 
   stand(): void {
@@ -191,6 +232,7 @@ function hasContact(contact: Contact): boolean {
 function begin(contact: Contact): void {
   const { script, unit } = contact;
   script.phase = "engaged";
+  if (script.formations) script.formationBefore = unit.getFormation();
   script.contactSince = contact.now;
   script.contactHp = unit.hp;
   script.suspended = unit.getCommands()
@@ -202,7 +244,11 @@ function begin(contact: Contact): void {
   const quiet = script.script === ContactScriptTypes.Scout || script.script === ContactScriptTypes.Withdraw;
   unit.setAutoAttack(!quiet);
   if (quiet) contact.leave();
-  else contact.stand();
+  else {
+    contact.stand();
+    const target = contact.arcTarget();
+    if (target && contact.meters(unit.pos, target) > 50) contact.march(target);
+  }
 }
 
 function carryOn(contact: Contact): void {
@@ -218,6 +264,9 @@ function carryOn(contact: Contact): void {
   }
 
   switch (script.script) {
+    case ContactScriptTypes.Hold:
+      if (script.arc && contact.isMarching && !contact.arcTarget()) contact.stand();
+      return;
     case ContactScriptTypes.Feint: {
       const { nearest, nearestMeters } = contact;
       if (contact.minutesSince(script.contactSince) >= FEINT_MINUTES || nearestMeters < script.rangeMeters / 2) {
@@ -275,7 +324,9 @@ function finish(contact: Contact): void {
   script.autoAttackBefore = null;
   if (!wasOverruled && RESUMING.includes(script.script) && script.suspended.length) {
     unit.setCommands(script.suspended.map((command) => createUnitCommand(command)));
+    if (script.formationBefore && contact.isMarching) contact.changeFormation(script.formationBefore);
   }
+  delete script.formationBefore;
   script.phase = "waiting";
   script.suspended = [];
   script.contactSince = null;
@@ -339,9 +390,12 @@ export function runContactScript(ctx: TriggerContext): void {
     if (script.phase !== "overruled") {
       contact.report();
       carryOn(contact);
+      contact.formUp();
     }
-  } else if (contact.minutesSince(script.lastContact) >= CALM_MINUTES) {
-    finish(contact);
+  } else {
+    if (script.phase === "engaged" && script.arc && contact.isMarching) contact.stand();
+    if (script.phase === "engaged" || script.phase === "leaving") contact.formUp();
+    if (contact.minutesSince(script.lastContact) >= CALM_MINUTES) finish(contact);
   }
   unit.contactScript = script;
   unit.setDirty();

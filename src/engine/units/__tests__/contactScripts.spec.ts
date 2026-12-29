@@ -250,3 +250,72 @@ describe("contact script on the board", () => {
     expect(heard).not.toContain("line");
   });
 });
+
+describe("contact formations", () => {
+  const formations = { moving: "springing", standing: "default", leaving: "onHorse" };
+
+  it("deploys on contact, spends a minute changing and remounts for the suspended march", () => {
+    const unit = place("riders", Team.RED, 300, { scripted: true, type: "cavalry", formation: "onHorse" });
+    const foe = place("foe", Team.BLUE, 560);
+    order(unit, script("hold", { formations }), move(900));
+    for (let i = 0; i < 10 && unit.contactScript?.phase !== "engaged"; i++) minutes(1);
+    expect(unit.getFormation()).toBe("onHorse");
+    expect(unit.getCommands()[0]?.type).toBe(UnitCommandTypes.ChangeFormation);
+    minutes(1);
+    expect(unit.getFormation()).toBe("default");
+    const at = unit.pos.x;
+    instance.units.remove(foe.id);
+    minutes(13);
+    expect(unit.getFormation()).toBe("onHorse");
+    expect(unit.pos.x).toBeGreaterThan(at);
+  });
+
+  it("takes its assigned file on the arc and stops closing against reinforcements", () => {
+    const unit = place("line", Team.RED, 300, { scripted: true });
+    place("foe", Team.BLUE, 490);
+    const arc = { facing: { x: 1, y: 0 }, radiusMeters: 700, offsetMeters: 150 };
+    order(unit, script("hold", { formations, arc }));
+    minutes(3);
+    expect(unit.getFormation()).toBe("springing");
+    expect(unit.pos.y).toBeGreaterThan(500);
+    place("second", Team.BLUE, 460, { pos: { x: 460, y: 520 } });
+    place("third", Team.BLUE, 440, { pos: { x: 440, y: 480 } });
+    minutes(2);
+    expect(unit.getFormation()).toBe("default");
+    expect(unit.getCommands().some(command => command.type === UnitCommandTypes.Move)).toBe(false);
+  });
+
+  it("ignores invalid geometry and formations unavailable to the unit", () => {
+    const unit = place("line", Team.RED, 300, { scripted: true });
+    place("foe", Team.BLUE, 460);
+    order(unit, script("hold", {
+      formations: { ...formations, standing: "onHorse" },
+      arc: { facing: { x: 0, y: 0 }, radiusMeters: 700, offsetMeters: 150 },
+    }));
+    minutes(3);
+    expect(unit.contactScript?.arc).toBeUndefined();
+    expect(unit.getFormation()).toBe("default");
+    expect(unit.getCommands().some(command => command.type === UnitCommandTypes.ChangeFormation)).toBe(false);
+  });
+});
+
+it("keeps three files on a common arc around the contact", () => {
+  const foe = place("foe", Team.BLUE, 490);
+  const line = [-120, 0, 120].map((offsetMeters, index) => {
+    const unit = place(String(index), Team.RED, 300, {
+      scripted: true, pos: { x: 300, y: 500 + offsetMeters / METERS },
+    });
+    order(unit, script("hold", {
+      arc: { facing: { x: 1, y: 0 }, radiusMeters: 700, offsetMeters },
+      formations: { standing: "default", moving: "springing", leaving: "default" },
+    }));
+    return unit;
+  });
+  minutes(18);
+  for (const unit of line) {
+    expect(Math.abs(metersBetween(unit, foe) - 700)).toBeLessThan(5);
+    expect(unit.getFormation()).toBe("default");
+  }
+  expect(line[0]!.pos.x).toBeGreaterThan(line[1]!.pos.x);
+  expect(line[2]!.pos.x).toBeGreaterThan(line[1]!.pos.x);
+});

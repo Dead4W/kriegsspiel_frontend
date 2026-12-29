@@ -23,6 +23,7 @@ import {
 import HotkeyTag from '@/components/ui/HotkeyTag.vue'
 import { isAdminTeam } from "@/game/roomGuards.ts";
 import { canPlayerUseDirectViewOrder, getUnitsEligibleForDirectViewOrder } from "@/engine/units/directViewOrderRules.ts";
+import { cancelFormationChange } from "@/engine/units/formationChange.ts";
 import { applyDirectViewSendOrder } from "@/engine/units/directViewSendOrder.ts";
 
 const props = defineProps<{
@@ -139,6 +140,7 @@ function clearCommands() {
   }
 
   for (const u of props.units) {
+    cancelFormationChange(u)
     u.clearCommands()
     u.setDirty()
   }

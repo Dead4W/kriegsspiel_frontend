@@ -2,6 +2,7 @@ import { clamp } from '@/engine/math'
 import { getFatigueConfig } from '@/engine/resourcePack/fatigue'
 import { getEnvironmentNumberParam } from '@/engine/resourcePack/environment'
 import { getFormationFatigueRecoveryMult, getFormationMultipliers } from '@/engine/resourcePack/formations'
+import { getOngoingFormationChange } from '@/engine/units/formationChange'
 import { getUnitNumberParam } from '@/engine/resourcePack/units'
 import { getAbilityMultipliers } from '@/engine/units/modifiers/UnitAbilityModifiers'
 import type { BaseUnit } from '@/engine/units/baseUnit'
@@ -50,7 +51,9 @@ function getAccumulationMultiplier(
 function getRecoveryMultiplier(unit: BaseUnit): number {
   const unitMultiplier = getUnitNumberParam(unit.type, 'fatigueRecoveryMult') ?? 1
   const environmentMultiplier = multiplyEnvironmentParam(unit, 'fatigueRecoveryMult')
-  const formationMultiplier = getFormationFatigueRecoveryMult(unit.getEffectiveFormation()) ?? 1
+  const formationBonus = getFormationFatigueRecoveryMult(unit.getEffectiveFormation()) ?? 1
+  // Nobody rests while the camp is being set up or broken.
+  const formationMultiplier = formationBonus !== 1 && getOngoingFormationChange(unit) ? 1 : formationBonus
   // Two bonuses do not stack, the better one counts: a camp set up in a house
   // rests no faster than a camp in a field.
   const restMultiplier = environmentMultiplier > 1 && formationMultiplier > 1

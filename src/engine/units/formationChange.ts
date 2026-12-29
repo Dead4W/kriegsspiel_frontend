@@ -21,6 +21,36 @@ function newFormationOf(command: UnitCommands[number]): FormationType {
   return (command.getState().state as ChangeFormationCommandState).newFormation
 }
 
+function isLongChangeBegun(command: UnitCommands[number]): boolean {
+  return command instanceof ChangeFormationCommand && command.isLongChangeBegun()
+}
+
+/** The camp, or the like, the unit is setting up or breaking right now. */
+export function getOngoingFormationChange(unit: BaseUnit): ChangeFormationCommand | null {
+  return (unit.getCommands().find((command) => (
+    isLongChangeBegun(command) && !command.isFinished(unit)
+  )) as ChangeFormationCommand | undefined) ?? null
+}
+
+/**
+ * New orders for a unit, behind the change it is in the middle of. Without it
+ * replacing the queue would finish setting up a camp at once.
+ */
+export function keepOngoingFormationChange<T>(
+  unit: BaseUnit,
+  commands: T[],
+): Array<T | ChangeFormationCommand> {
+  const ongoing = getOngoingFormationChange(unit)
+  const next = commands.filter((command) => !isLongChangeBegun(command as UnitCommands[number]))
+  return ongoing ? [ongoing, ...next] : next
+}
+
+/** Called off by the umpire: a camp that is not set up yet is gone again. */
+export function cancelFormationChange(unit: BaseUnit): void {
+  const from = getOngoingFormationChange(unit)?.getState().state.from
+  if (from != null) unit.setFormation(from)
+}
+
 /** The formation a unit takes up to march out of one it cannot move in. */
 function getMarchFormation(unit: BaseUnit): FormationType {
   const formation = getUnitTypeDef(unit.type)?.defaultFormation ?? 'default'
@@ -54,7 +84,7 @@ export function queueFormationExitBeforeMoves(unit: BaseUnit): void {
   if (unit.isRetreat) {
     const kept = commands.filter((command) => (
       command.type !== UnitCommandTypes.ChangeFormation
-      || !hasFormationTag(newFormationOf(command), 'cant_move')
+      || !(isLongChangeBegun(command) || hasFormationTag(newFormationOf(command), 'cant_move'))
     ))
     if (kept.length !== commands.length) unit.setCommands(kept)
     if (hasFormationTag(unit.getFormation(), 'cant_move')) {

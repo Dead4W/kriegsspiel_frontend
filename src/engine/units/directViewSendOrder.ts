@@ -1,6 +1,8 @@
 import { unitType, type commandstate } from '@/engine/units/types.ts'
 import { UnitCommandTypes } from '@/engine/units/enums/UnitCommandTypes.ts'
 import { createUnitCommand } from '@/engine/units/commands'
+import { keepOngoingFormationChange } from '@/engine/units/formationChange.ts'
+import type { BaseUnit } from '@/engine/units/baseUnit.ts'
 import { overruleContactScript, type ContactScriptState } from '@/engine/units/contactScripts/types.ts'
 import type { BaseCommand } from '@/engine/units/commands/baseCommand.ts'
 
@@ -12,6 +14,7 @@ export type DirectViewSendOrderUnit = {
   type?: string
   manualEnvironment: unknown
   contactScript?: ContactScriptState | null
+  getCommands?: BaseUnit['getCommands']
   setCommands: (commands: BaseCommand<UnitCommandTypes, unknown>[]) => void
 }
 
@@ -23,7 +26,8 @@ function isKnownDirectViewCommand(command: unknown): command is commandstate {
 
 /**
  * A surrendered unit does not take a direct-view order. Otherwise the current
- * queue is replaced, including wait; an empty payload means stop.
+ * queue is replaced, including wait; an empty payload means stop. A camp being
+ * set up or broken is the exception: the order waits for it.
  */
 export function applyDirectViewSendOrder(
   unit: DirectViewSendOrderUnit,
@@ -37,7 +41,9 @@ export function applyDirectViewSendOrder(
     .map((command) => createUnitCommand(command))
 
   unit.manualEnvironment = null
-  unit.setCommands(commands)
+  unit.setCommands(unit.getCommands
+    ? keepOngoingFormationChange(unit as BaseUnit, commands)
+    : commands)
   overruleContactScript(unit)
   return true
 }

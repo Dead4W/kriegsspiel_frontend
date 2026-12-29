@@ -254,10 +254,13 @@ const categories = computed(() => [
                   <strong>{{ t('tools.modifiers.rules') }}:</strong>
                   {{ getFormationInfo(block.id)?.tags.map(getFormationTagLabel).join(', ') }}
                 </p>
-                <p v-if="getFormationInfo(block.id)?.changeMinutes != null">
-                  <strong>{{ t('tools.modifiers.formationChange') }}:</strong>
-                  {{ t('time.minutes', { count: getFormationInfo(block.id)!.changeMinutes! }) }}
-                </p>
+                <template v-if="getFormationInfo(block.id)?.changeMinutes != null">
+                  <p v-for="phase in ['Setup', 'Breakdown']" :key="phase">
+                    <strong>{{ t(`tools.modifiers.formation${phase}`) }}:</strong>
+                    {{ t('time.minutes', { count: getFormationInfo(block.id)!.changeMinutes! }) }}
+                    {{ t(`tools.modifiers.formation${phase}Hint`) }}
+                  </p>
+                </template>
                 <p v-if="(getFormationInfo(block.id)?.recoveryMult ?? 1) > 1">
                   {{ t('tools.modifiers.recoveryNoStack') }}
                 </p>

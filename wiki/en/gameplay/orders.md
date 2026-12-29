@@ -44,6 +44,7 @@ Use **Q / Esc** to close the active order without applying.
 - Orders are queued on units, so you can plan multi-step behavior.
 - Attack runs in parallel: a unit can move and attack at the same time.
 - Attack, wait, move, and other commands can be combined in sequence.
+- **Camp (rest)** takes 30 minutes to set up and 30 to break down. The 50% damage applies at once, the x2 recovery only in a camp that is set up. Moves wait in the queue, attacks do not.
 - Keep command queues clean with **C** when plans change quickly.
 
 ## Contact scripts

@@ -13,7 +13,7 @@ Each formation is an object with:
 - **`icon`** (string, optional): icon shown in UI: an image URL (`.svg`, `.png`, ...; relative URLs are resolved against the resource pack) or an emoji / short string.
 - **`multipliers`** (object, optional): stat multipliers applied while the formation is active.
 - **`tags`** (string array, optional): `cant_attack` (no attacks while moving), `cant_move` (the unit leaves the formation before it moves).
-- **`params`** (object, optional): `changeMinutes` (game minutes to enter or leave, 1 by default) and `fatigueRecoveryMult` (does not stack with an environment bonus, the larger one applies).
+- **`params`** (object, optional): `changeMinutes` (game minutes to enter or leave, 1 by default; the formation applies from the start, its recovery bonus after the setup) and `fatigueRecoveryMult` (does not stack with an environment bonus, the larger one applies).
 
 ## `multipliers`
 

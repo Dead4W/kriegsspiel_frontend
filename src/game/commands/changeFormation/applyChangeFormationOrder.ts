@@ -4,6 +4,7 @@ import type { commandstate } from "@/engine/units/types";
 import { getFormationChangeMinutes } from "@/engine/resourcePack/formations";
 import { getUnitFormationTypes } from "@/engine/resourcePack/units";
 import { ChangeFormationCommand } from "@/engine/units/commands/changeFormationCommand";
+import { UnitCommandTypes } from "@/engine/units/enums/UnitCommandTypes";
 import { getQueuedFormation } from "@/engine/units/formationChange";
 import { RoomGameStage } from "@/enums/roomStage";
 
@@ -32,11 +33,16 @@ export function applyChangeFormationOrder(options: ApplyChangeFormationOrderOpti
     if (from === formation || !getUnitFormationTypes(unit.type).includes(formation)) continue;
 
     const command = new ChangeFormationCommand({ newFormation: formation, elapsed: 0 });
+    const queue = unit.getCommands();
+    const lastChange = queue.map(({ type }) => type).lastIndexOf(UnitCommandTypes.ChangeFormation);
     if (from === unit.getFormation() && getFormationChangeMinutes(from) != null) {
-      // Leaving comes before any move already waiting in the queue.
-      unit.setCommands([command, ...unit.getCommands()]);
-    } else {
-      unit.addCommand(command.getState() as commandstate);
+      // Leaving comes before any move already waiting, but after the camp is set up.
+      queue.splice(lastChange + 1, 0, command);
+      unit.setCommands(queue);
+      continue;
     }
+    // Nothing to wait for: the unit starts now, not on the next turn.
+    if (!queue.some(({ type }) => type !== UnitCommandTypes.Attack)) command.begin(unit);
+    unit.addCommand(command.getState() as commandstate);
   }
 }

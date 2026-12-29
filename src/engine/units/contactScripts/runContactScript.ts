@@ -7,6 +7,7 @@ import { createUnitCommand } from "@/engine/units/commands";
 import { MoveCommand } from "@/engine/units/commands/moveCommand.ts";
 import { rebuildMoveCommandsWithRoadPath } from "@/engine/units/orderApply.ts";
 import { ChangeFormationCommand } from "@/engine/units/commands/changeFormationCommand.ts";
+import { keepOngoingFormationChange } from "@/engine/units/formationChange.ts";
 import { getUnitFormationTypes, hasUnitTypeTag } from "@/engine/resourcePack/units.ts";
 import { findWaterCrossing } from "@/engine/world/waterCrossing.ts";
 import type { TriggerContext } from "@/engine/units/triggers/types.ts";
@@ -133,7 +134,7 @@ class Contact {
   }
 
   stand(): void {
-    this.unit.setCommands([]);
+    this.unit.setCommands(keepOngoingFormationChange(this.unit, []));
   }
 
   /** Marches there if there is a dry way inside the zone; otherwise stays. */
@@ -157,7 +158,7 @@ class Contact {
     const commands = wouldDrown ? rebuildMoveCommandsWithRoadPath([move], unit) : [move];
     // One leg back means that no road was found, and the straight line is wet.
     if (wouldDrown && commands[0] === move) return false;
-    unit.setCommands(commands);
+    unit.setCommands(keepOngoingFormationChange(unit, commands));
     return true;
   }
 
@@ -323,7 +324,10 @@ function finish(contact: Contact): void {
   if (script.autoAttackBefore != null) unit.setAutoAttack(script.autoAttackBefore);
   script.autoAttackBefore = null;
   if (!wasOverruled && RESUMING.includes(script.script) && script.suspended.length) {
-    unit.setCommands(script.suspended.map((command) => createUnitCommand(command)));
+    unit.setCommands(keepOngoingFormationChange(
+      unit,
+      script.suspended.map((command) => createUnitCommand(command)),
+    ));
     if (script.formationBefore && contact.isMarching) contact.changeFormation(script.formationBefore);
   }
   delete script.formationBefore;

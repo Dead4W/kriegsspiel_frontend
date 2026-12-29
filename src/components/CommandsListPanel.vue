@@ -7,6 +7,7 @@ import {UnitCommandTypes} from "@/engine/units/enums/UnitCommandTypes.ts";
 import type {UnitAbilityType} from "@/engine/units/modifiers/UnitAbilityModifiers.ts";
 import {AttackCommand, type AttackCommandState} from "@/engine/units/commands/attackCommand.ts";
 import { ChangeFormationCommand } from '@/engine/units/commands/changeFormationCommand'
+import { cancelFormationChange } from '@/engine/units/formationChange'
 import {MoveCommand} from "@/engine/units/commands/moveCommand.ts";
 import type {vec2} from "@/engine";
 import {computeInaccuracyRadius} from "@/engine/units/modifiers/UnitInaccuracyModifier.ts";
@@ -152,6 +153,7 @@ function remove(cmd: BaseCommand<any, any>) {
   const key = cmdKey(cmd)
   const list = unit.getCommands() ?? []
   const next = list.filter(c => cmdKey(c) !== key)
+  if (cmd instanceof ChangeFormationCommand && cmd.isLongChangeBegun()) cancelFormationChange(unit)
   unit.setCommands(next)
 }
 

@@ -725,7 +725,10 @@
         "cant_move": "Cannot move: the unit has to leave the formation first"
       },
       "fatigueRecovery": "Fatigue recovery",
-      "formationChange": "Enter and leave",
+      "formationSetup": "Set up",
+      "formationSetupHint": "The formation applies at once, its recovery bonus only after the setup.",
+      "formationBreakdown": "Break down",
+      "formationBreakdownHint": "The formation is lifted when the time is up; until then no moving, attacks are allowed.",
       "recoveryNoStack": "The recovery bonus of houses does not stack"
     },
     "command_remove": "Remove command"

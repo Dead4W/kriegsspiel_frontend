@@ -18,6 +18,8 @@ function changeSeconds(from: FormationType, to: FormationType): number {
 export interface ChangeFormationCommandState {
   newFormation: FormationType
   elapsed: number
+  /** The formation the unit was in when the change began; absent until then. */
+  from?: FormationType
 }
 
 export class ChangeFormationCommand extends BaseCommand<
@@ -31,6 +33,31 @@ export class ChangeFormationCommand extends BaseCommand<
     super()
   }
 
+  start(unit: BaseUnit) {
+    super.start(unit)
+    this.begin(unit)
+  }
+
+  /**
+   * A formation that takes time to set up, such as a camp, is on the unit from
+   * the first minute, with its drawbacks; its rest bonus waits for the end of
+   * the change. Leaving works the other way: it stays until the time is up.
+   */
+  begin(unit: BaseUnit) {
+    if (this.state.from != null) return
+    this.state.from = unit.getFormation()
+    if (getFormationChangeMinutes(this.state.newFormation) != null) {
+      unit.setFormation(this.state.newFormation)
+    }
+  }
+
+  /** Whether the unit is in the middle of setting up or breaking such a formation. */
+  isLongChangeBegun(): boolean {
+    const { from, newFormation } = this.state
+    return from != null && from !== newFormation
+      && (getFormationChangeMinutes(from) ?? getFormationChangeMinutes(newFormation)) != null
+  }
+
   update(unit: BaseUnit, dt: number) {
     this.state.elapsed += dt
     if (this.isFinished(unit)) {
@@ -39,12 +66,12 @@ export class ChangeFormationCommand extends BaseCommand<
   }
 
   isFinished(unit: BaseUnit): boolean {
-    return this.state.elapsed >= changeSeconds(unit.getFormation(), this.state.newFormation)
+    return this.state.elapsed >= changeSeconds(this.state.from ?? unit.getFormation(), this.state.newFormation)
   }
 
   /** `from` is the formation the unit will be in when the command's turn comes. */
   estimate(unit: BaseUnit, from: FormationType = unit.getFormation()): number {
-    return Math.max(0, changeSeconds(from, this.state.newFormation) - this.state.elapsed)
+    return Math.max(0, changeSeconds(this.state.from ?? from, this.state.newFormation) - this.state.elapsed)
   }
 
   getState() {

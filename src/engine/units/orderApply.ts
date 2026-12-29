@@ -7,6 +7,7 @@ import { AttackCommand } from '@/engine/units/commands/attackCommand.ts'
 import { WaitCommand } from '@/engine/units/commands/waitCommand.ts'
 import { RetreatCommand } from '@/engine/units/commands/retreatCommand.ts'
 import { ChangeFormationCommand } from '@/engine/units/commands/changeFormationCommand.ts'
+import { keepOngoingFormationChange } from '@/engine/units/formationChange.ts'
 import { FollowCommand } from '@/engine/units/commands/followCommand.ts'
 import { ContactScriptCommand } from '@/engine/units/commands/contactScriptCommand.ts'
 import { overruleContactScript } from '@/engine/units/contactScripts/types.ts'
@@ -195,7 +196,7 @@ export function applyOrderPlanToUnit(
       ))
       : []
     unit.manualEnvironment = null
-    unit.setCommands([...preserved, ...commands])
+    unit.setCommands(keepOngoingFormationChange(unit, [...preserved, ...commands]))
     overruleContactScript(unit)
   }
 

@@ -26,7 +26,7 @@ Supported tags:
 
 `params` supports:
 
-- `changeMinutes` - game minutes it takes to enter or leave the formation (1 by default). Moves wait in the queue, attacks do not
+- `changeMinutes` - game minutes it takes to enter or leave the formation (1 by default). The formation applies from the start of the setup, but `fatigueRecoveryMult` only after it; on leaving, the formation is lifted when the time is up. Moves wait in the queue, attacks do not
 - `fatigueRecoveryMult` - fatigue recovery multiplier; the bonus does not stack with an environment bonus, the larger one applies
 
 In `multipliers`, you can use standard stat keys:

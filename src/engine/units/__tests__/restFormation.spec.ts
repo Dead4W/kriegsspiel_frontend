@@ -7,6 +7,8 @@ import type { BaseUnit } from "@/engine/units/baseUnit";
 import type { commandstate, unitstate } from "@/engine/units/types";
 import { MoveCommand } from "@/engine/units/commands/moveCommand";
 import { RetreatCommand } from "@/engine/units/commands/retreatCommand";
+import { applyDirectViewSendOrder } from "@/engine/units/directViewSendOrder";
+import { cancelFormationChange, getOngoingFormationChange } from "@/engine/units/formationChange";
 import { processUnitCommands } from "@/engine/world/runTurnStep";
 import { fatigueDelta } from "@/engine/units/fatigue";
 import { applyChangeFormationOrder } from "@/game/commands/changeFormation";
@@ -48,14 +50,56 @@ beforeEach(() => {
 });
 
 describe("rest formation", () => {
-  it("takes 30 minutes to enter while a later move waits", () => {
+  const idle = { didMove: false, isAttacking: false };
+
+  it("applies at once, but rests faster only after 30 minutes", () => {
     const unit = place();
+    const base = fatigueDelta(unit, 3600, idle);
     applyChangeFormationOrder({ units: [unit], formation: "rest" });
-    minutes(29);
-    expect(unit.getFormation()).toBe("default");
-    minutes(1);
     expect(unit.getFormation()).toBe("rest");
     expect(unit.damage).toBeCloseTo(unit.stats.damage * 0.5);
+    minutes(29);
+    expect(fatigueDelta(unit, 3600, idle)).toBeCloseTo(base);
+    minutes(1);
+    expect(unit.getCommands()).toHaveLength(0);
+    expect(fatigueDelta(unit, 3600, idle)).toBeCloseTo(base * 2);
+  });
+
+  it("stays without the bonus until 30 minutes of leaving are over", () => {
+    const unit = place({ formation: "rest" });
+    applyChangeFormationOrder({ units: [unit], formation: "default" });
+    minutes(29);
+    expect(unit.getFormation()).toBe("rest");
+    expect(fatigueDelta(unit, 3600, idle)).toBeCloseTo(-1);
+    minutes(1);
+    expect(unit.getFormation()).toBe("default");
+  });
+
+  it("is not finished early by an order that replaces the queue", () => {
+    const unit = place();
+    applyChangeFormationOrder({ units: [unit], formation: "rest" });
+    minutes(10);
+    applyDirectViewSendOrder(unit, []);
+    minutes(19);
+    expect(getOngoingFormationChange(unit)).not.toBeNull();
+    minutes(1);
+    expect(getOngoingFormationChange(unit)).toBeNull();
+  });
+
+  it("sets up in full before leaving, and is gone when called off", () => {
+    const unit = place();
+    applyChangeFormationOrder({ units: [unit], formation: "rest" });
+    minutes(10);
+    applyChangeFormationOrder({ units: [unit], formation: "default" });
+    minutes(49);
+    expect(unit.getFormation()).toBe("rest");
+    minutes(1);
+    expect(unit.getFormation()).toBe("default");
+
+    applyChangeFormationOrder({ units: [unit], formation: "rest" });
+    minutes(5);
+    cancelFormationChange(unit);
+    expect(unit.getFormation()).toBe("default");
   });
 
   it("breaks camp for 30 minutes before a move", () => {
@@ -94,6 +138,16 @@ describe("rest formation", () => {
     unit.setCommands([new RetreatCommand({ elapsed: 0, duration: 3600 })]);
     minutes(1);
     expect(unit.getFormation()).toBe("default");
+  });
+
+  it("does not hold a unit routed while it breaks camp", () => {
+    const unit = place({ formation: "rest" });
+    applyChangeFormationOrder({ units: [unit], formation: "default" });
+    minutes(5);
+    unit.setCommands([new RetreatCommand({ elapsed: 0, duration: 3600 }), ...unit.getCommands()]);
+    minutes(1);
+    expect(unit.getFormation()).toBe("default");
+    expect(getOngoingFormationChange(unit)).toBeNull();
   });
 
   it("recovers twice as fast, and no faster in a house", () => {

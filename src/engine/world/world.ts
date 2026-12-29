@@ -320,8 +320,8 @@ export class world {
     return removed
   }
 
-  undoPaint(ownerId?: string) {
-    const removed = ownerId ? this.paint.undoByOwner(ownerId) : this.paint.undo()
+  undoPaint(ownerId: string) {
+    const removed = this.paint.undoByOwner(ownerId)
     this.events.emit('changed', { reason: 'paint' })
     return removed
   }

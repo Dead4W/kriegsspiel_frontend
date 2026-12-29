@@ -63,6 +63,7 @@ export class paintstate {
       const segment: PaintStroke = {
         ...s,
         id: crypto.randomUUID(),
+        strokeId: id,
         points: segmentPoints,
         pointTimes: segmentPointTimes,
       }
@@ -97,29 +98,13 @@ export class paintstate {
     return removed
   }
 
-  undoByOwner(ownerId: string) {
-    for (let i = this.strokes.length - 1; i >= 0; i--) {
-      if (this.strokes[i]!.ownerId === ownerId) {
-        const [removed] = this.strokes.splice(i, 1)
-        if (removed) {
-          this.dirty.delete(removed.id)
-          this.lastSentPointIndex.delete(removed.id)
-        }
-        this.touch()
-        return removed
-      }
-    }
-    return undefined
-  }
-
-  undo() {
-    const removed = this.strokes.pop()
-    if (removed) {
-      this.dirty.delete(removed.id)
-      this.lastSentPointIndex.delete(removed.id)
-      this.touch()
-    }
+  /** Убирает последний штрих владельца целиком, со всеми отправленными сегментами. */
+  undoByOwner(ownerId: string): PaintStroke[] {
+    const last = this.strokes.filter(s => s.ownerId === ownerId).pop()
+    if (!last) return []
+    const strokeId = last.strokeId ?? last.id
+    const removed = this.strokes.filter(s => (s.strokeId ?? s.id) === strokeId)
+    for (const stroke of removed) this.removeById(stroke.id)
     return removed
   }
 }
-

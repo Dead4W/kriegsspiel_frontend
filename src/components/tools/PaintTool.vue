@@ -122,8 +122,7 @@ function onPointerCancel(e: PointerEvent) {
 }
 
 function undo() {
-  const removed = window.ROOM_WORLD.undoPaint(window.CLIENT_ID)
-  if (removed?.id) {
+  for (const removed of window.ROOM_WORLD.undoPaint(window.CLIENT_ID)) {
     window.ROOM_WORLD.events.emit('api', {
       type: 'paint_undo',
       data: { id: removed.id },
@@ -143,7 +142,7 @@ function onKeyDown(e: KeyboardEvent) {
 
   // If a stroke is in progress, cancel it first.
   if (painting) {
-    window.ROOM_WORLD.undoPaint(window.CLIENT_ID)
+    undo()
     painting = false
     activePointerId = null
     currentStroke = null

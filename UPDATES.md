@@ -1,4 +1,5 @@
 [2026-12-29]
+- Cursor, paint and ruler reach other players faster; paint undo removes the whole last stroke
 - 2D map - attacks are shown as animated gunfire and area fire as falling shells with small explosions, instead of arrows and a circle; the heavier the estimated damage, the denser the fire
 - Direct view - enemy fire is shown on each of your units under attack; hidden shooters stay approximate, so the fire does not reveal how many there are
 - Suppression - a suppressed unit has a suppression icon and its attack is not drawn, because it cannot shoot; players see it only for units in direct view; its details list suppression as a 0% damage modifier

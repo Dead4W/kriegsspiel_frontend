@@ -365,6 +365,7 @@ export class GameSocket {
 
   /* ================== OUT ================== */
   private syncTimer?: SyncLoop
+  private liveSyncTimer?: SyncLoop
 
   private sendBatched(messages: OutMessage[], batchSize = 10000) {
     if (this.ws.readyState !== WebSocket.OPEN) return
@@ -381,6 +382,12 @@ export class GameSocket {
 
   /** Дольше этого движения в пакете не растягиваем (например, после сна вкладки) */
   private static readonly MAX_BATCH_MS = 1_000
+  /**
+   * Курсор, рисование и линейка уходят чаще остального состояния: это их
+   * основная задержка у других игроков. Каждый пакет сервер обрабатывает с
+   * запросами к БД, поэтому не чаще нужного.
+   */
+  private static readonly LIVE_SYNC_INTERVAL_MS = 150
   private lastSyncAt = 0
 
   private busMessages: OutMessage[] = []
@@ -397,12 +404,15 @@ export class GameSocket {
       this.runtimeOptions.syncIntervalMs || 500,
       () => this.sync()
     )
+    this.liveSyncTimer = createSyncLoop(
+      this.runtimeOptions.syncStrategy || 'auto',
+      GameSocket.LIVE_SYNC_INTERVAL_MS,
+      () => this.syncLive()
+    )
   }
 
-  private sync() {
-    const dirtyUnitObjects = this.world.units.getDirty()
-    const dirtyUnitRemove = this.world.units.getDirtyRemove()
-    const dirtyChatMessages = this.world.messages.getDirty()
+  /** Курсор, рисование и линейка, накопленные с прошлой отправки */
+  private takeLiveMessages(): OutMessage[] {
     const dirtyPaintStrokes = this.world.paint.getDirty()
     // Курсор и линейка пишутся на одной шкале времени и проигрываются синхронно.
     const now = performance.now()
@@ -410,21 +420,10 @@ export class GameSocket {
     this.lastSyncAt = now
     const cursor = this.world.cursor.takeMoveFrames(batchStart, now);
 
-    let messages: OutMessage[] = [
-      ...dirtyUnitObjects.map<OutMessage>(u => ({
-        type: 'unit',
-        data: u.unit,
-        frames: u.frames,
-      })),
-      ...dirtyChatMessages.map<OutMessage>(m => ({
-        type: 'chat',
-        data: m,
-      })),
-      ...dirtyPaintStrokes.map<OutMessage>(s => ({
-        type: 'paint_add',
-        data: s,
-      })),
-    ];
+    const messages = dirtyPaintStrokes.map<OutMessage>(s => ({
+      type: 'paint_add',
+      data: s,
+    }))
 
     // От зрителя сервер принимает только курсор: его линейка остаётся локальной.
     if (canWriteGameState()) {
@@ -438,6 +437,32 @@ export class GameSocket {
         data: cursor,
       });
     }
+    return messages
+  }
+
+  private syncLive() {
+    const messages = this.takeLiveMessages()
+    if (messages.length) this.sendBatched(messages)
+  }
+
+  private sync() {
+    const dirtyUnitObjects = this.world.units.getDirty()
+    const dirtyUnitRemove = this.world.units.getDirtyRemove()
+    const dirtyChatMessages = this.world.messages.getDirty()
+
+    let messages: OutMessage[] = [
+      ...dirtyUnitObjects.map<OutMessage>(u => ({
+        type: 'unit',
+        data: u.unit,
+        frames: u.frames,
+      })),
+      ...dirtyChatMessages.map<OutMessage>(m => ({
+        type: 'chat',
+        data: m,
+      })),
+      // До busMessages: отмена штриха не должна обогнать сам штрих.
+      ...this.takeLiveMessages(),
+    ];
     if (dirtyUnitRemove.length) {
       messages.push({
         type: 'unit-remove',
@@ -468,6 +493,10 @@ export class GameSocket {
     if (this.syncTimer) {
       this.syncTimer.stop();
       this.syncTimer = undefined
+    }
+    if (this.liveSyncTimer) {
+      this.liveSyncTimer.stop();
+      this.liveSyncTimer = undefined
     }
   }
 
@@ -817,7 +846,12 @@ export class GameSocket {
         }
       }
 
-      this.world.events.emit('changed', { reason: 'ws' })
+      // Курсор и линейку рендерер читает каждый кадр, а интерфейс от них не
+      // зависит: незачем пересчитывать чат и панели на каждый такой пакет.
+      const isPointerOnly = msg.messages.every((m) => m.type === 'cursor' || m.type === 'ruler')
+      if (this.isInitialStateSync || !isPointerOnly) {
+        this.world.events.emit('changed', { reason: 'ws' })
+      }
       this.isInitialStateSync = false
     }
 

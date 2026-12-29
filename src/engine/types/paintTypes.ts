@@ -1,6 +1,8 @@
 export type PaintStroke = {
   /** Stable id (used for sync/undo) */
   id: string
+  /** Id of the whole drawn stroke when this is one of its synced segments; undo removes them together. */
+  strokeId?: string
   /** Client ownership id */
   ownerId: string
   /** World-space polyline: [x1, y1, x2, y2, ...] */

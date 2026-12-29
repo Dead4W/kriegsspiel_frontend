@@ -71,7 +71,7 @@ function updateIcon(formation: FormationType, value: string) {
   delete formation.icon
 }
 
-const formationTagOptions = ['cant_attack'] as const
+const formationTagOptions = ['cant_attack', 'cant_move'] as const
 
 function hasTag(formation: FormationType, tag: string): boolean {
   return Array.isArray(formation.tags) && formation.tags.includes(tag)
@@ -126,6 +126,21 @@ function updateMultiplier(formation: FormationType, statKey: FormationStatKey, r
   }
 
   ensureMultipliers(formation)[statKey] = nextValue
+}
+
+function updateParam(
+  formation: FormationType,
+  key: 'fatigueRecoveryMult' | 'changeMinutes',
+  rawValue: string,
+) {
+  const nextValue = parseOptionalNumber(rawValue)
+  if (nextValue != null) {
+    (formation.params ??= {})[key] = nextValue
+    return
+  }
+  if (!formation.params) return
+  delete formation.params[key]
+  if (!Object.keys(formation.params).length) delete formation.params
 }
 
 function getUsedMultiplierKeys(formation: FormationType): FormationStatKey[] {
@@ -265,6 +280,30 @@ function getFormationRenderKey(formation: FormationType, index: number): string 
               :value="formation.icon ?? ''"
               autocomplete="off"
               @input="updateIcon(formation, getEventValue($event))"
+            />
+          </label>
+
+          <label class="field">
+            <span>{{ t('resourcePackCreator.formationsEditor.fields.fatigueRecoveryMult') }}</span>
+            <input
+              type="number"
+              min="0"
+              step="any"
+              inputmode="decimal"
+              :value="formation.params?.fatigueRecoveryMult ?? ''"
+              @input="updateParam(formation, 'fatigueRecoveryMult', getEventValue($event))"
+            />
+          </label>
+
+          <label class="field">
+            <span>{{ t('resourcePackCreator.formationsEditor.fields.changeMinutes') }}</span>
+            <input
+              type="number"
+              min="0"
+              step="any"
+              inputmode="decimal"
+              :value="formation.params?.changeMinutes ?? ''"
+              @input="updateParam(formation, 'changeMinutes', getEventValue($event))"
             />
           </label>
         </div>

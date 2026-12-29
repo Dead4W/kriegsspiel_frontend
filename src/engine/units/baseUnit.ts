@@ -47,6 +47,7 @@ import {getMoraleCheckConfig, type MoraleOutcomeId} from "@/engine/resourcePack/
 import { canPlayerMutateUnit, isHypotheticalOpponentUnit, isPlanningPositionOccupiedByUnit, isPlanningTeamSpawnPointAllowed, isPointInsideActiveZone } from '@/game/planningSpawns'
 import { hasEngineAuthority } from '@/engine/authority.ts'
 import { isAdminOrSpectatorTeam } from '@/game/roomGuards.ts'
+import { hasFormationTag } from '@/engine/resourcePack/formations'
 import { fatigueDamageMultiplier, fatigueSpeedMultiplier } from '@/engine/units/fatigue'
 import {
   type UnitHpHistorySample,
@@ -870,6 +871,8 @@ export abstract class BaseUnit {
   }
 
   getEffectiveFormation(): FormationType {
+    // A camp stays a camp in a house: it still takes time to leave.
+    if (hasFormationTag(this.formation, 'cant_move')) return this.formation
     return getEnvironmentForcedFormation(this.envState) ?? this.formation
   }
 

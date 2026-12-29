@@ -20,6 +20,12 @@ export type ResourcePackFormationType = {
   icon?: string
   tags?: string[]
   multipliers?: Record<string, unknown>
+  params?: {
+    /** Fatigue recovery while idle; does not stack with a recovery bonus of the environment. */
+    fatigueRecoveryMult?: number
+    /** Game minutes it takes to enter or leave the formation. */
+    changeMinutes?: number
+  }
 }
 
 const STAT_KEYS: StatKey[] = [
@@ -44,6 +50,11 @@ function normalizeMultipliers(raw: unknown): FormationStatMultiplier {
   return out
 }
 
+function nonNegativeNumber(raw: unknown): number | undefined {
+  const value = toFiniteNumber(raw)
+  return value != null && value >= 0 ? value : undefined
+}
+
 function normalizeFormationType(raw: unknown): ResourcePackFormationType | null {
   if (!isObject(raw)) return null
   const id = String((raw as any).id ?? '')
@@ -56,6 +67,12 @@ function normalizeFormationType(raw: unknown): ResourcePackFormationType | null 
       ? (raw as any).tags.map((tag: unknown) => String(tag).trim()).filter(Boolean)
       : undefined,
     multipliers: isObject((raw as any).multipliers) ? (raw as any).multipliers : undefined,
+    params: isObject((raw as any).params)
+      ? {
+          fatigueRecoveryMult: nonNegativeNumber((raw as any).params.fatigueRecoveryMult),
+          changeMinutes: nonNegativeNumber((raw as any).params.changeMinutes),
+        }
+      : undefined,
   }
 }
 
@@ -140,6 +157,25 @@ export function hasFormationTag(
 ): boolean {
   const normalizedTag = String(tag).trim()
   return !!normalizedTag && getFormationTags(formation, pack).includes(normalizedTag)
+}
+
+function getFormationParams(formation: FormationType, pack: ResourcePack | null) {
+  return getFormationTypesRaw(pack).find((type) => String(type.id) === formation)?.params
+}
+
+export function getFormationFatigueRecoveryMult(
+  formation: FormationType,
+  pack: ResourcePack | null = getResourcePack()
+): number | null {
+  return getFormationParams(formation, pack)?.fatigueRecoveryMult ?? null
+}
+
+/** Minutes to enter or leave the formation, or null when it changes at the usual pace. */
+export function getFormationChangeMinutes(
+  formation: FormationType,
+  pack: ResourcePack | null = getResourcePack()
+): number | null {
+  return getFormationParams(formation, pack)?.changeMinutes ?? null
 }
 
 function getFormationTypesRaw(

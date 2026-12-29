@@ -156,7 +156,9 @@
       "emptyText": "Add a formation to start building the formations section.",
       "fields": {
         "title": "Display title",
-        "icon": "Icon"
+        "icon": "Icon",
+        "fatigueRecoveryMult": "Fatigue recovery x",
+        "changeMinutes": "Enter and leave, min"
       }
     },
     "abilitiesEditor": {
@@ -719,8 +721,12 @@
       "rules": "Rules",
       "availableTo": "Available to",
       "formationTags": {
-        "cant_attack": "Cannot attack while moving"
-      }
+        "cant_attack": "Cannot attack while moving",
+        "cant_move": "Cannot move: the unit has to leave the formation first"
+      },
+      "fatigueRecovery": "Fatigue recovery",
+      "formationChange": "Enter and leave",
+      "recoveryNoStack": "The recovery bonus of houses does not stack"
     },
     "command_remove": "Remove command"
   },
@@ -1074,7 +1080,8 @@
     "springing": "Springing",
     "kneelingVolley": "Kneeling volley",
     "forceWalking": "Forced march",
-    "onHorse": "Mounted"
+    "onHorse": "Mounted",
+    "rest": "Camp (rest)"
   },
   "formationMove": {
     "minimal_speed_column_or_formation": "Minimal speed column/formation",

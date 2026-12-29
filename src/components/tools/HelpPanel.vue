@@ -6,7 +6,13 @@ import { getEnvMultipliers } from '@/engine/units/modifiers/UnitEnvModifiers'
 import { getTimeMultipliers } from '@/engine/units/modifiers/UnitTimeModifiers'
 import { getFormationMultipliers } from '@/engine/units/modifiers/UnitFormationModifiers'
 import { getAbilityMultipliers } from '@/engine/units/modifiers/UnitAbilityModifiers'
-import { getFormationPanelIcon, getFormationTags, getFormationTypes } from '@/engine/resourcePack/formations'
+import {
+  getFormationChangeMinutes,
+  getFormationFatigueRecoveryMult,
+  getFormationPanelIcon,
+  getFormationTags,
+  getFormationTypes,
+} from '@/engine/resourcePack/formations'
 import { getEnvironmentIcon } from '@/engine/resourcePack/environment'
 import GameIcon from '@/components/ui/GameIcon.vue'
 import { getUnitFormationTypes, getUnitTypes } from '@/engine/resourcePack/units'
@@ -85,6 +91,7 @@ const weatherBlocks = computed(() =>
 const formationBlocks = computed(() =>
   getFormationTypes().map((formation) => {
     const stats = getFormationMultipliers()[formation] ?? {}
+    const recoveryMult = getFormationFatigueRecoveryMult(formation)
     return {
       id: `formation:${formation}`,
       labelKey: `formation.${formation}`,
@@ -92,6 +99,8 @@ const formationBlocks = computed(() =>
         stat: stat as StatKey,
         multiplier: multiplier as number,
       })),
+      recoveryMult,
+      changeMinutes: getFormationChangeMinutes(formation),
       tags: getFormationTags(formation),
       units: getUnitTypes()
         .filter((unit) => getUnitFormationTypes(unit.id).includes(formation))
@@ -117,6 +126,9 @@ const abilityBlocks = computed(() =>
 function getFormationTagLabel(tag: string): string {
   if (tag === 'cant_attack') {
     return t('tools.modifiers.formationTags.cant_attack')
+  }
+  if (tag === 'cant_move') {
+    return t('tools.modifiers.formationTags.cant_move')
   }
   return tag
 }
@@ -211,7 +223,7 @@ const categories = computed(() => [
                 </div>
               </div>
 
-              <table v-if="block.rows.length">
+              <table v-if="block.rows.length || getFormationInfo(block.id)?.recoveryMult != null">
                 <tr v-for="row in block.rows" :key="row.stat">
                   <td class="stat">
                     {{ t(`stat.${row.stat}`) }}
@@ -223,6 +235,15 @@ const categories = computed(() => [
                     {{ formatPercent(row.multiplier) }}
                   </td>
                 </tr>
+                <tr v-if="getFormationInfo(block.id)?.recoveryMult != null">
+                  <td class="stat">{{ t('tools.modifiers.fatigueRecovery') }}</td>
+                  <td
+                    class="value"
+                    :class="getValueClass(getFormationInfo(block.id)!.recoveryMult!, 'speed')"
+                  >
+                    {{ formatPercent(getFormationInfo(block.id)!.recoveryMult!) }}
+                  </td>
+                </tr>
               </table>
 
               <div
@@ -232,6 +253,13 @@ const categories = computed(() => [
                 <p v-if="getFormationInfo(block.id)?.tags.length">
                   <strong>{{ t('tools.modifiers.rules') }}:</strong>
                   {{ getFormationInfo(block.id)?.tags.map(getFormationTagLabel).join(', ') }}
+                </p>
+                <p v-if="getFormationInfo(block.id)?.changeMinutes != null">
+                  <strong>{{ t('tools.modifiers.formationChange') }}:</strong>
+                  {{ t('time.minutes', { count: getFormationInfo(block.id)!.changeMinutes! }) }}
+                </p>
+                <p v-if="(getFormationInfo(block.id)?.recoveryMult ?? 1) > 1">
+                  {{ t('tools.modifiers.recoveryNoStack') }}
                 </p>
                 <div>
                   <strong>{{ t('tools.modifiers.availableTo') }}:</strong>

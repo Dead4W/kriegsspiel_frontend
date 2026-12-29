@@ -62,8 +62,8 @@ export type FormationState = {
   tags?: string[]
   multipliers?: Partial<Record<FormationStatKey, number>>
   params?: {
-    fatigueAccumMult?: number
     fatigueRecoveryMult?: number
+    changeMinutes?: number
   }
 }
 

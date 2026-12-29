@@ -21,6 +21,7 @@ import {
 } from "@/engine/world/turnDirectView.ts";
 import { refreshSuppressionStates } from '@/engine/units/suppression'
 import { updateUnitFatigue } from '@/engine/units/fatigue'
+import { isChangingFormation, queueFormationExitBeforeMoves } from '@/engine/units/formationChange'
 import { hasFormationTag } from '@/engine/resourcePack/formations'
 import { ROOM_SETTING_KEYS } from '@/enums/roomSettingsKeys'
 import { unitType } from '@/engine/units/types'
@@ -317,6 +318,9 @@ function separateOverlappingStandingUnits(units: UnitLike[], worldInstance: worl
 
 export function processUnitCommands(worldInstance: world, dt: number) {
   const units = worldInstance.units.list();
+  for (const unit of units) {
+    if (unit.alive) queueFormationExitBeforeMoves(unit)
+  }
   sortUnitsForTurnStep(units);
   resetInactiveColumnFormations(units)
   const positionsBeforeStep = new Map(units.map((unit) => [unit.id, { ...unit.pos }]))
@@ -366,7 +370,7 @@ export function processUnitCommands(worldInstance: world, dt: number) {
 
     if (commands.length === 0) continue;
 
-    const isMoving = commands.some((command) =>
+    const isMoving = !isChangingFormation(unit, commands) && commands.some((command) =>
       command.type === UnitCommandTypes.Move && !command.isFinished(unit),
     );
     const cannotAttackWhileMoving =

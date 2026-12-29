@@ -6,6 +6,7 @@ import {BaseCommand, CommandStatus} from '@/engine/units/commands/baseCommand'
 import {UnitCommandTypes} from "@/engine/units/enums/UnitCommandTypes.ts";
 import type {UnitAbilityType} from "@/engine/units/modifiers/UnitAbilityModifiers.ts";
 import {AttackCommand, type AttackCommandState} from "@/engine/units/commands/attackCommand.ts";
+import { ChangeFormationCommand } from '@/engine/units/commands/changeFormationCommand'
 import {MoveCommand} from "@/engine/units/commands/moveCommand.ts";
 import type {vec2} from "@/engine";
 import {computeInaccuracyRadius} from "@/engine/units/modifiers/UnitInaccuracyModifier.ts";
@@ -115,6 +116,7 @@ function onReorder(payload: { orderedKeys: string[] }) {
 
 const commandsEstimates = computed(() => {
   let lastPos: vec2 = unit.pos
+  let lastFormation = unit.getFormation()
   const result: Record<number, number> = {}
   for (const cmdIndex in commands.value) {
     const cmd = commands.value[cmdIndex]!
@@ -122,6 +124,9 @@ const commandsEstimates = computed(() => {
     if (cmd instanceof MoveCommand) {
       est = cmd.estimate(unit, lastPos)
       lastPos = cmd.getState().state.target
+    } else if (cmd instanceof ChangeFormationCommand) {
+      est = cmd.estimate(unit, lastFormation)
+      lastFormation = cmd.getState().state.newFormation
     } else {
       est = cmd.estimate(unit)
     }

@@ -17,10 +17,17 @@ Each item in `formations.types[]` supports:
 - `icon` (optional, string) - icon for the UI: an image URL (`.svg`, `.png`), an emoji or a short label
 - `tags` (optional, string array) - special formation behavior
 - `multipliers` (optional, object) - stat modifiers for this formation
+- `params` (optional, object) - change time and fatigue recovery
 
 Supported tags:
 
 - `cant_attack` - units cannot attack while moving in this formation
+- `cant_move` - units cannot move in this formation; before a move they first change to their default formation
+
+`params` supports:
+
+- `changeMinutes` - game minutes it takes to enter or leave the formation (1 by default). Moves wait in the queue, attacks do not
+- `fatigueRecoveryMult` - fatigue recovery multiplier; the bonus does not stack with an environment bonus, the larger one applies
 
 In `multipliers`, you can use standard stat keys:
 

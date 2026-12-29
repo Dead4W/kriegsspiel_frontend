@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { BaseUnit } from '@/engine/units/baseUnit'
 import { CLIENT_SETTING_KEYS } from '@/enums/clientSettingsKeys'
 import { ROOM_SETTING_KEYS } from '@/enums/roomSettingsKeys'
+import { isUnitFatigueShown } from '@/game/roomGuards'
 import { getFatigueConfig } from '@/engine/resourcePack/fatigue'
 import type { WorldRenderContext } from '../types'
 import {
@@ -391,7 +392,7 @@ export class UnitsLayerRenderer {
       record.ammoBarFill.position.x = (ammoRatio - 1) * record.ammoBarFill.geometry.parameters.width * 0.5
     }
 
-    const fatigueEnabled = Boolean(window.ROOM_SETTINGS?.[ROOM_SETTING_KEYS.FATIGUE])
+    const fatigueEnabled = isUnitFatigueShown(unit)
     record.fatigueBarBackground.visible = fatigueEnabled
     record.fatigueBarFill.visible = fatigueEnabled
     if (!fatigueEnabled) return

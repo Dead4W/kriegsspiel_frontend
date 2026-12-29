@@ -708,7 +708,8 @@ export function emitTurnStatePackets(
               isSuppressed: unit.isSuppressed,
               hpLost5min: unit.getHpLostOverMinutes(5),
               ammo: unit.ammo,
-              fatigue: unit.fatigue,
+              // Players must not learn how tired enemy units are.
+              ...(unit.team === team ? { fatigue: unit.fatigue } : {}),
               envState: unit.envState,
               formation: unit.getFormation(),
               activeAbilityType: unit.activeAbilityType,

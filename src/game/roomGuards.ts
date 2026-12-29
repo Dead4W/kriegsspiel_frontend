@@ -1,6 +1,7 @@
 import { RoomGameStage } from "@/enums/roomStage.ts";
 import { ROOM_SETTING_KEYS, type RoomSettingKey } from "@/enums/roomSettingsKeys.ts";
 import { Team } from "@/enums/teamKeys.ts";
+import type { unitTeam } from "@/engine/units/types.ts";
 
 export function getPlayerTeam(): Team | null {
   return window.PLAYER?.team ?? null;
@@ -56,6 +57,11 @@ export function isWeatherModifiersEnabled(): boolean {
 
 export function isFatigueEnabled(): boolean {
   return isRoomSettingEnabled(ROOM_SETTING_KEYS.FATIGUE);
+}
+
+/** Players do not receive enemy fatigue, so it must not be shown as zero. */
+export function isUnitFatigueShown(unit: { team: unitTeam }): boolean {
+  return isFatigueEnabled() && (isAdminOrSpectatorTeam() || unit.team === getPlayerTeam());
 }
 
 export function isPlayerRoomMapEnabled(): boolean {

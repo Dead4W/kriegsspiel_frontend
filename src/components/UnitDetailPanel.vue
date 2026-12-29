@@ -6,7 +6,7 @@ import {ROOM_SETTING_KEYS} from "@/enums/roomSettingsKeys.ts";
 import {unitType} from "@/engine";
 import {clamp} from "@/engine/math.ts";
 import {CLIENT_SETTING_KEYS} from "@/enums/clientSettingsKeys.ts";
-import { canWriteGameState, isAdminOrSpectatorTeam, isAdminTeam, isFatigueEnabled } from "@/game/roomGuards.ts";
+import { canWriteGameState, isAdminOrSpectatorTeam, isAdminTeam, isUnitFatigueShown } from "@/game/roomGuards.ts";
 import { getFatigueConfig } from '@/engine/resourcePack/fatigue'
 import { isSuppressionShown } from '@/engine/units/suppression'
 import { SUPPRESSION_ICON } from '@/engine/assets/icons'
@@ -158,7 +158,7 @@ function isEnabledAmmo() {
 }
 
 function isEnabledFatigue() {
-  return isFatigueEnabled()
+  return !!unit.value && isUnitFatigueShown(unit.value)
 }
 
 function formatHpLost(value: number) {

@@ -30,6 +30,7 @@ import {AttackCommand, type AttackCommandState} from "@/engine/units/commands/at
 import {debugPerformance} from "@/engine/debugPerformance.ts";
 import {computeInaccuracyRadius} from "@/engine/units/modifiers/UnitInaccuracyModifier.ts";
 import {ROOM_SETTING_KEYS} from "@/enums/roomSettingsKeys.ts";
+import {isUnitFatigueShown} from "@/game/roomGuards.ts";
 import {getInaccuracyAbility} from "@/engine/resourcePack/abilities.ts";
 import {getEnvironmentIcon} from "@/engine/resourcePack/environment.ts";
 import {getFormationIcon} from "@/engine/resourcePack/formations.ts";
@@ -616,7 +617,7 @@ export class unitlayer {
       nextBarY += barH
     }
 
-    if (window.ROOM_SETTINGS[ROOM_SETTING_KEYS.FATIGUE]) {
+    if (isUnitFatigueShown(unit)) {
       const fatigueY = nextBarY
       const fatigueRatio = Math.max(0, Math.min(1, unit.fatigue / getFatigueConfig().max))
 

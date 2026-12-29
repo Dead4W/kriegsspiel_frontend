@@ -147,6 +147,13 @@ const uiDef: ClientSettingsUiItem[] = [
     indent: true,
     disabled: () => !settings[CLIENT_SETTING_KEYS.SHOW_UNIT_COMMANDS],
   },
+  {
+    kind: 'checkbox',
+    key: CLIENT_SETTING_KEYS.SHOW_ATTACK_ANIMATION,
+    labelI18nKey: 'client_settings.show_attack_animation',
+    indent: true,
+    disabled: () => !settings[CLIENT_SETTING_KEYS.SHOW_UNIT_COMMANDS],
+  },
 
   { kind: 'hr' },
 

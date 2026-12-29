@@ -46,6 +46,12 @@ export type BombardmentParams = {
   intensity: number
 }
 
+/** A way to draw attacks on the map. */
+export interface AttackPainter {
+  drawGunfire(frame: AttackEffectsFrame, params: GunfireParams): void
+  drawBombardment(frame: AttackEffectsFrame, params: BombardmentParams): void
+}
+
 const MAX_FRAME_SECONDS = 0.1
 const EMITTER_TTL_MS = 1000
 
@@ -150,7 +156,7 @@ function createSprites(inverted: boolean) {
  * Gunfire and explosions. Shots are not stored: each one is derived from the
  * emitter phase, so off-screen attacks cost nothing but the phase update.
  */
-export class AttackEffects {
+export class AttackEffects implements AttackPainter {
   private emitters = new Map<string, Emitter>()
   private sprites = new Map<boolean, ReturnType<typeof createSprites>>()
 

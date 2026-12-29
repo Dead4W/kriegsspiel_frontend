@@ -27,6 +27,9 @@ export const CLIENT_SETTING_KEYS = {
   // Показывать команды только у выделенных юнитов
   SHOW_UNIT_COMMANDS_ONLY_SELECTED: 'showUnitCommandsOnlySelected',
 
+  // Анимация стрельбы на 2D карте (выключено: стрелки и круги)
+  SHOW_ATTACK_ANIMATION: 'showAttackAnimation',
+
   // Прозрачность команд юнита
   OPACITY_COMMANDS: 'opacityCommands',
 
@@ -161,6 +164,7 @@ function getDefaultSettings(): Partial<Record<ClientSettingKey, any>> {
     [CLIENT_SETTING_KEYS.OPACITY_UNIT]: 0.8,
     [CLIENT_SETTING_KEYS.SHOW_UNIT_COMMANDS]: true,
     [CLIENT_SETTING_KEYS.SHOW_UNIT_COMMANDS_ONLY_SELECTED]: false,
+    [CLIENT_SETTING_KEYS.SHOW_ATTACK_ANIMATION]: true,
     [CLIENT_SETTING_KEYS.OPACITY_COMMANDS]: 0.8,
     [CLIENT_SETTING_KEYS.SIZE_UNIT]: 1,
     [CLIENT_SETTING_KEYS.HIDE_UNITS_LAYER]: false,

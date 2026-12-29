@@ -982,6 +982,7 @@
     "opacity_unit": "Unit opacity",
     "show_unit_commands": "Show unit commands",
     "show_unit_commands_only_selected": "Show only for selected units",
+    "show_attack_animation": "Animate attacks on 2D map",
     "opacity_commands": "Command opacity",
     "size_unit": "Unit size",
     "show_grid": "Show grid on map",

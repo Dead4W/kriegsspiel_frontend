@@ -20,7 +20,9 @@ import {drawIconRow, layoutIconRow} from "@/engine/2d/render/unitlayer/iconRow.t
 import {
   AttackEffects,
   type AttackEffectsFrame,
+  type AttackPainter,
 } from "@/engine/2d/render/unitlayer/attackEffects.ts";
+import {AttackMarkers} from "@/engine/2d/render/unitlayer/attackMarkers.ts";
 import {damageToIntensity, estimateAttackDamage} from "@/engine/units/attackIntensity.ts";
 import {isSuppressionShown} from "@/engine/units/suppression.ts";
 import {UnitCommandTypes} from "@/engine/units/enums/UnitCommandTypes.ts";
@@ -73,6 +75,7 @@ export class unitlayer {
   private unitScale: number = 1
 
   private attackEffects = new AttackEffects()
+  private attackMarkers = new AttackMarkers()
 
   constructor() {
     for (const type of Object.values(unitType)) {
@@ -151,14 +154,25 @@ export class unitlayer {
       }
     }
 
+    const animatedAttacks = settings[CLIENT_SETTING_KEYS.SHOW_ATTACK_ANIMATION]
+    if (!animatedAttacks) {
+      debugPerformance('drawAttackMarkers', () => {
+        const frame = this.drawAttacks(this.attackMarkers, ctx, w, units, settings)
+        if (frame) this.attackMarkers.flush(frame)
+      })
+    }
+
     for (const unit of units) {
       this.drawUnit(ctx, cam, unit, w.map.metersPerPixel, settings)
     }
 
     // Shots go above the units, otherwise hits and flashes hide under the counters.
-    debugPerformance('drawAttackEffects', () => {
-      this.drawAttackEffects(ctx, w, units, settings)
-    })
+    if (animatedAttacks) {
+      debugPerformance('drawAttackEffects', () => {
+        this.drawAttacks(this.attackEffects, ctx, w, units, settings)
+      })
+    }
+    this.attackEffects.prune()
   }
 
   // =============================
@@ -448,35 +462,37 @@ export class unitlayer {
   }
 
   // =============================
-  // ATTACK EFFECTS
+  // ATTACKS
   // =============================
 
-  private drawAttackEffects(
+  /** Returns null when attacks are hidden. */
+  private drawAttacks(
+    painter: AttackPainter,
     ctx: CanvasRenderingContext2D,
     w: world,
     units: BaseUnit[],
     settings: typeof window.CLIENT_SETTINGS
-  ) {
-    if (settings[CLIENT_SETTING_KEYS.SHOW_UNIT_COMMANDS]) {
-      const frame: AttackEffectsFrame = {
-        ctx,
-        cam: w.camera,
-        uiScale: w.camera.zoom * this.getUiScale(),
-        opacity: settings[CLIENT_SETTING_KEYS.OPACITY_COMMANDS] ?? 0.8,
-        inverted: Boolean(settings[CLIENT_SETTING_KEYS.DARK_THEME]),
-      }
-      const onlySelected = settings[CLIENT_SETTING_KEYS.SHOW_UNIT_COMMANDS_ONLY_SELECTED]
+  ): AttackEffectsFrame | null {
+    if (!settings[CLIENT_SETTING_KEYS.SHOW_UNIT_COMMANDS]) return null
 
-      this.drawObservedAttacks(frame, w)
-      for (const unit of units) {
-        if (onlySelected && !unit.isSelected()) continue
-        this.drawUnitAttacks(frame, w, unit)
-      }
+    const frame: AttackEffectsFrame = {
+      ctx,
+      cam: w.camera,
+      uiScale: w.camera.zoom * this.getUiScale(),
+      opacity: settings[CLIENT_SETTING_KEYS.OPACITY_COMMANDS] ?? 0.8,
+      inverted: Boolean(settings[CLIENT_SETTING_KEYS.DARK_THEME]),
     }
-    this.attackEffects.prune()
+    const onlySelected = settings[CLIENT_SETTING_KEYS.SHOW_UNIT_COMMANDS_ONLY_SELECTED]
+
+    this.drawObservedAttacks(painter, frame, w)
+    for (const unit of units) {
+      if (onlySelected && !unit.isSelected()) continue
+      this.drawUnitAttacks(painter, frame, w, unit)
+    }
+    return frame
   }
 
-  private drawUnitAttacks(frame: AttackEffectsFrame, w: world, unit: BaseUnit) {
+  private drawUnitAttacks(painter: AttackPainter, frame: AttackEffectsFrame, w: world, unit: BaseUnit) {
     // The order stays, but a suppressed unit does not shoot.
     if (isSuppressionShown(unit)) return
 
@@ -494,7 +510,7 @@ export class unitlayer {
           computeInaccuracyRadius(unit, point)
           * (state.radiusModifier ?? 1)
           * inaccuracyAbility.radiusMult
-        this.attackEffects.drawBombardment(frame, {
+        painter.drawBombardment(frame, {
           key: `${unit.id}:${point.x}:${point.y}`,
           from: unit.pos,
           center: point,
@@ -507,7 +523,7 @@ export class unitlayer {
 
       const targets = command.getPriorityTargets(unit)
       for (const target of targets) {
-        this.attackEffects.drawGunfire(frame, {
+        painter.drawGunfire(frame, {
           key: `${unit.id}:${target.id}`,
           from: unit.pos,
           to: target.pos,
@@ -522,7 +538,7 @@ export class unitlayer {
 
       const observedPoint = state.directViewTargetPoint
       if (targets.length === 0 && observedPoint) {
-        this.attackEffects.drawGunfire(frame, {
+        painter.drawGunfire(frame, {
           key: `${unit.id}:direct-view`,
           from: unit.pos,
           to: observedPoint,
@@ -536,14 +552,14 @@ export class unitlayer {
   }
 
   /** Enemy fire as the player's generals make it out: approximate for hidden shooters. */
-  private drawObservedAttacks(frame: AttackEffectsFrame, w: world) {
+  private drawObservedAttacks(painter: AttackPainter, frame: AttackEffectsFrame, w: world) {
     const objects: DirectViewObjectState[] = w.directViewObjects.value
     objects.forEach((object, index) => {
       const color = getTeamColor(object.team)
       const intensity = object.data.intensity ?? DEFAULT_OBSERVED_INTENSITY
 
       if (object.type === 'attack_line') {
-        this.attackEffects.drawGunfire(frame, {
+        painter.drawGunfire(frame, {
           // Endpoints move every tick, so they cannot identify the line.
           key: `observed-line:${object.data.id ?? index}`,
           from: object.data.from,
@@ -555,7 +571,7 @@ export class unitlayer {
         })
       } else if (object.type === 'inaccuracy') {
         const { point, radiusMeters } = object.data
-        this.attackEffects.drawBombardment(frame, {
+        painter.drawBombardment(frame, {
           key: `observed-area:${point.x}:${point.y}`,
           from: null,
           center: point,

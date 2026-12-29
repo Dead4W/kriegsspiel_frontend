@@ -1,24 +1,29 @@
 [2026-12-29]
-- Cursor, paint and ruler reach other players faster; paint undo removes the whole last stroke
-- Units - units dragged by another player move together with their cursor
-- Selection - the selection frame and selected units of other players are shown like their cursor; each player has their own color for the name, frame and selection, green is always you
+- Sharing - cursor, paint and ruler reach other players faster, and the shared cursor moves smoothly
+- Sharing - units dragged by another player move together with their cursor
+- Sharing - show selection of other players; each player has their own color, green is always you
+- Ruler - live for everyone who sees your drawings; removed when the tool is closed or the owner disconnects
+- Paint - undo removes the whole last stroke; a shared eraser wipes only what its author's side drew
 - Umpire - sees players' paint and rulers, live and after reconnecting
-- Planning - the umpire's cursor, paint and ruler are shown to a side while they are inside its spawn zone; the server cuts everything outside it
-- Units - a unit moved by another player keeps the angle its owner gave it, and turning a unit while planning is synced between players and the umpire
-- Paint - a shared or copied eraser wipes only what its author's side drew
-- Shared cursor moves smoothly even when packets arrive unevenly
-- 2D map - attacks are shown as animated gunfire and area fire as falling shells with small explosions, instead of arrows and a circle; the heavier the estimated damage, the denser the fire
-- Direct view - enemy fire is shown on each of your units under attack; hidden shooters stay approximate, so the fire does not reveal how many there are
-- Direct view - players no longer receive the fatigue of enemy units, and its bar is hidden for them
-- Suppression - a suppressed unit has a suppression icon and its attack is not drawn, because it cannot shoot; players see it only for units in direct view; its details list suppression as a 0% damage modifier
-- Units - a side played by an automated participant can raise its units with the `scripted` flag; the server keeps it, and nobody else can set it
-- Orders - `contactScript` tells a scripted unit how to act when it meets the enemy out of its general's reach: hold, scout, feint, support, delay, ambush, withdraw
-- Umpire - contact scripts run in the umpire's turn, stop while the general has the unit in reach, and a new order overrules them
-- Icons - environment, formations, suppression, attack, auto-attack, direct view and retreat use SVG icons instead of emoji; `icon` of an environment state or a formation in a resource pack accepts an image URL as well as an emoji; the unit modifiers window and stat modifiers show them too
-- Unit limit - the room can use a shop instead of static limits: each side gets points, each unit type has a cost and an optional maximum; the general costs nothing and keeps a static limit. Set when creating a room or in the umpire's settings during planning
-- Briefing - a toolbar button next to help reopens the briefing and the unit limits at any stage
-- 2D map - a light coordinate grid every 100 map pixels with small labels in the cell corners that scale with the map (lines get sparser and labels hide when zoomed far out); the cursor coordinates in the bottom left corner are always shown, not only in debug mode; the grid can be turned off in the client settings
-- Ruler - measurements are visible to the same people who see your drawings, live; the umpire can share a ruler with the players. Rulers are not saved: they disappear when the tool is closed or the owner disconnects
+- Planning - a side sees the umpire's cursor, paint and ruler only inside its spawn zone
+- Units - keep the angle set by the owner when moved by another player; sync rotation in planning
+- 2D map - attacks are animated gunfire and falling shells; heavier damage means denser fire
+- 2D map - add client setting to turn off the attack animation and get arrows and circles back
+- 2D map - add coordinate grid every 100 map pixels, can be turned off in the client settings
+- 2D map - cursor coordinates are always shown, not only in debug mode
+- DirectView - show enemy fire on your units under attack; hidden shooters stay approximate
+- DirectView - players no longer receive the fatigue of enemy units
+- Suppression - add icon and 0% damage modifier; the attack of a suppressed unit is not drawn
+- Suppression - players see it only for units in direct view
+- Units - add `scripted` flag for units of a side played by an automated participant
+- Orders - add `contactScript`: how a scripted unit acts on enemy contact out of its general's reach
+- Orders - contact scripts: hold, scout, feint, support, delay, ambush, withdraw
+- Umpire - contact scripts run in the umpire's turn; a new order overrules them
+- Icons - use SVG instead of emoji for environment, formations, suppression, attack and retreat
+- ResourcePack - `icon` of an environment state or a formation accepts an image URL or an emoji
+- Unit limit - add shop mode: points per side, cost and optional maximum per unit type; the general is free
+- Unit limit - shop is set when creating a room or in the umpire's settings during planning
+- Briefing - add toolbar button to reopen the briefing and the unit limits at any stage
 
 [2026-12-28]
 - Objects Map - railway uses the same movement stats, pathfinding, and 3D rendering as a regular road

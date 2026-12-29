@@ -988,6 +988,7 @@
     "opacity_unit": "Прозрачность юнита",
     "show_unit_commands": "Показывать команды юнитов",
     "show_unit_commands_only_selected": "Показывать только для выделенных юнитов",
+    "show_attack_animation": "Анимация атак на 2D карте",
     "opacity_commands": "Прозрачность команд",
     "size_unit": "Размер юнита",
     "show_grid": "Показывать сетку на карте",

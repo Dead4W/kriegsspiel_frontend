@@ -34,6 +34,12 @@ const DISCORD_INVITE_URL = import.meta.env.VITE_DISCORD_INVITE_URL
 const DISCORD_WIDGET_BANNER_URL = import.meta.env.VITE_DISCORD_WIDGET_BANNER_URL
 const isDev = import.meta.env.DEV
 
+/** The static background stays where the video is unwanted or hidden behind the card. */
+const BATTLE_VIDEO_MEDIA = '(min-width: 1024px) and (prefers-reduced-motion: no-preference)'
+const showBattleVideo = window.matchMedia(BATTLE_VIDEO_MEDIA).matches
+  && !(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
+const isBattleVideoPlaying = ref(false)
+
 function parseUpdatesMarkdown(text: string): { date: string; items: string[] }[] {
   const result: { date: string; items: string[] }[] = []
   const lines = text.split('\n')
@@ -330,6 +336,24 @@ function acceptCookies() {
 
 <template>
   <section class="home">
+    <div
+      v-if="showBattleVideo"
+      class="battle-bg"
+      :class="{ 'is-playing': isBattleVideoPlaying }"
+      aria-hidden="true"
+    >
+      <video
+        src="/assets/video/menu_battle.mp4"
+        autoplay
+        loop
+        muted
+        playsinline
+        disablepictureinpicture
+        tabindex="-1"
+        @playing="isBattleVideoPlaying = true"
+      />
+    </div>
+
     <!-- основной экран -->
     <div class="card">
       <h1>{{ t('title') }}</h1>
@@ -551,6 +575,33 @@ function acceptCookies() {
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
+}
+
+.battle-bg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1.2s ease;
+}
+
+.battle-bg.is-playing {
+  opacity: 1;
+}
+
+.battle-bg video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.battle-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(rgba(2, 6, 23, 0.55), rgba(2, 6, 23, 0.7));
 }
 
 /* переключатель языка */

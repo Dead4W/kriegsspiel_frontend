@@ -1,5 +1,5 @@
-import type {MoveFrame, unitstate, uuid, vec2} from "@/engine";
-import {createRafInterval, interpolateMoveFrames, type RafInterval} from "@/engine/util.ts";
+import type {MoveFrame, vec2} from "@/engine/types.ts";
+import {samplePath} from "@/engine/world/pathPlayback.ts";
 import type {Team} from "@/enums/teamKeys.ts";
 
 export type CursorObject = {
@@ -7,117 +7,73 @@ export type CursorObject = {
   team: Team,
   frames: MoveFrame[],
   lastSeen: number,
-
-  // runtime
   pos: vec2
-  _timer?: RafInterval | null
-  _startAt?: number
 }
 
 export class cursorregistry {
   private pos: vec2 = {x: 0, y: 0};
+  /** Время кадров абсолютное; относительным к началу пакета становится при отправке */
   private moveFrames: MoveFrame[] = [];
-  private startMoveFrames = 0;
-  private lastMoveAt = 0;
-  private remoteCursors = new Map<string, CursorObject>();
+  private hasUnsampledMove = false;
+  private lastSentPos: vec2 | null = null;
+  private remoteCursors = new Map<string, { cursor: CursorObject, receivedAt: number }>();
 
   // Local cursor
 
   readonly CURSOR_FRAME_INTERVAL = 50 // мс
 
-  setCurrentPos(pos: vec2) {
-    const now = performance.now()
-
+  setCurrentPos(pos: vec2, now = performance.now()) {
     this.pos = pos
 
-    if (this.moveFrames.length === 0) {
-      this.startMoveFrames = now
-      this.lastMoveAt = now
-    } else if (now - this.lastMoveAt < this.CURSOR_FRAME_INTERVAL) {
-      return
-    }
-
-    this.lastMoveAt = now
-
-    this.moveFrames.push({
-      t: now - this.startMoveFrames,
-      pos: { ...pos },
-    })
+    const last = this.moveFrames[this.moveFrames.length - 1]
+    this.hasUnsampledMove = !!last && now - last.t < this.CURSOR_FRAME_INTERVAL
+    if (!this.hasUnsampledMove) this.moveFrames.push({ t: now, pos: { ...pos } })
   }
 
   getCurrentPos(): vec2 {
     return this.pos
   }
 
-  getMoveFrames(): CursorObject | null {
-    // if (window.location.hostname === 'localhost') {
-    //   return null
-    // }
+  /** Траектория с начала пакета (batchStart) до now, время кадров — от batchStart. */
+  takeMoveFrames(batchStart: number, now = performance.now()): CursorObject | null {
+    if (this.moveFrames.length === 0) return null
 
-    if (this.moveFrames.length === 0) {
-      return null;
-    }
+    // Без последней позиции остановившийся курсор не доезжал бы до места.
+    if (this.hasUnsampledMove) this.moveFrames.push({ t: now, pos: { ...this.pos } })
 
-    const obj: CursorObject = {
-      name: window.PLAYER.name,
-      team: window.PLAYER.team,
-      frames: this.moveFrames,
-      lastSeen: Date.now(),
-      pos: this.moveFrames[0]!.pos,
+    const frames = this.moveFrames.map(({ t, pos }) => ({ t: Math.max(0, t - batchStart), pos }))
+    const firstMoveAt = frames[0]!.t
+    if (this.lastSentPos && firstMoveAt > 0) {
+      // Продолжаем с места, где закончился прошлый пакет; если курсор
+      // какое-то время стоял — стоим столько же.
+      const moveStart = firstMoveAt - this.CURSOR_FRAME_INTERVAL
+      if (moveStart > 0) frames.unshift({ t: moveStart, pos: this.lastSentPos })
+      frames.unshift({ t: 0, pos: this.lastSentPos })
     }
 
     this.moveFrames = []
-    this.startMoveFrames = 0
-    this.lastMoveAt = 0;
+    this.hasUnsampledMove = false
+    this.lastSentPos = frames[frames.length - 1]!.pos
 
-    return obj
+    return {
+      name: window.PLAYER.name,
+      team: window.PLAYER.team,
+      frames,
+      lastSeen: Date.now(),
+      pos: frames[0]!.pos,
+    }
   }
 
   // Remote cursors
 
-  upsertRemoteCursor(data: CursorObject) {
-    const existing = this.remoteCursors.get(data.name)
-
-    if (existing?._timer) {
-      existing._timer.stop()
-    }
-
-    data.frames = interpolateMoveFrames(data.frames)
-
-    this.remoteCursors.set(data.name, data)
-    this.startCursorAnimation(data)
+  upsertRemoteCursor(cursor: CursorObject, now = performance.now()) {
+    this.remoteCursors.set(cursor.name, { cursor, receivedAt: now })
   }
 
-  getRemoteCursors(): CursorObject[] {
-    return [...this.remoteCursors.values()]
-  }
-
-  // Animation remote cursor
-  private startCursorAnimation(cursor: CursorObject) {
-    cursor._startAt = performance.now()
-    cursor._timer = createRafInterval(20, () => {
-      this.playNextFrame(cursor)
-    })
-    cursor._timer.start()
-  }
-
-  private playNextFrame(cursor: CursorObject) {
-    if (!cursor.frames.length) {
-      cursor._timer?.stop()
-      cursor._timer = null
-      return
-    }
-
-    const now = performance.now()
-
-    while (
-      cursor.frames.length &&
-      cursor.frames[0]!.t <= now - cursor._startAt!
-    ) {
-      const frame = cursor.frames.shift()!
-      cursor.pos = frame.pos
-    }
-
-    window.ROOM_WORLD.events.emit('changed_overlay', { reason: 'remoteCursor' });
+  getRemoteCursors(now = performance.now()): CursorObject[] {
+    return [...this.remoteCursors.values()].map(({ cursor, receivedAt }) => ({
+      ...cursor,
+      pos: samplePath(cursor.frames, now - receivedAt) ?? cursor.pos,
+    }))
   }
 }

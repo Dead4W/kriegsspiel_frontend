@@ -31,7 +31,6 @@ import { indexObjectMapPixels } from '@/engine/world/objectNavMeshIndex.ts'
 
 type worldevents = {
   changed: { reason: string }
-  changed_overlay: { reason: string }
   api: OutMessage
   /**
    * A packet the room sent, announced before it is applied. The mirror of

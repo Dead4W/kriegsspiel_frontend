@@ -9,7 +9,7 @@ import {Team} from "@/enums/teamKeys.ts";
 import type {unsub} from "@/engine/events.ts";
 import type {BattleLogEntry} from "@/engine/types/logType.ts";
 import type {PaintStroke} from "@/engine/types/paintTypes.ts";
-import type {Ruler} from "@/engine/types/rulerTypes.ts";
+import type {RulerPacket} from "@/engine/types/rulerTypes.ts";
 import type {Weather} from "@/engine/resourcePack/weather.ts";
 import type {ConnectionInfo} from "@/engine/types/connectionTypes.ts";
 import type {DirectViewObjectState} from "@/engine/types/directViewObjects.ts";
@@ -41,7 +41,7 @@ export type OutMessage =
   | { type: 'unit-remove'; data: uuid[] }
   | { type: 'paint_add'; data: PaintStroke }
   | { type: 'paint_undo'; data: { id: string } }
-  | { type: 'ruler'; data: Ruler }
+  | { type: 'ruler'; data: RulerPacket }
   | { type: 'chat'; data: ChatMessage; meta?: {ignore?: boolean} }
   | { type: 'chat_edit'; data: { id: uuid; text: string } }
   | {
@@ -379,6 +379,10 @@ export class GameSocket {
     }
   }
 
+  /** Дольше этого движения в пакете не растягиваем (например, после сна вкладки) */
+  private static readonly MAX_BATCH_MS = 1_000
+  private lastSyncAt = 0
+
   private busMessages: OutMessage[] = []
   private startSync() {
     this.apiEventsListenerUnsub = window.ROOM_WORLD.events.on('api', (message) => {
@@ -400,7 +404,11 @@ export class GameSocket {
     const dirtyUnitRemove = this.world.units.getDirtyRemove()
     const dirtyChatMessages = this.world.messages.getDirty()
     const dirtyPaintStrokes = this.world.paint.getDirty()
-    const cursor = this.world.cursor.getMoveFrames();
+    // Курсор и линейка пишутся на одной шкале времени и проигрываются синхронно.
+    const now = performance.now()
+    const batchStart = Math.max(this.lastSyncAt, now - GameSocket.MAX_BATCH_MS)
+    this.lastSyncAt = now
+    const cursor = this.world.cursor.takeMoveFrames(batchStart, now);
 
     let messages: OutMessage[] = [
       ...dirtyUnitObjects.map<OutMessage>(u => ({
@@ -420,7 +428,7 @@ export class GameSocket {
 
     // От зрителя сервер принимает только курсор: его линейка остаётся локальной.
     if (canWriteGameState()) {
-      for (const ruler of this.world.rulers.takeOutgoing()) {
+      for (const ruler of this.world.rulers.takeOutgoing(batchStart, cursor?.frames ?? [], now)) {
         messages.push({ type: 'ruler', data: ruler })
       }
     }

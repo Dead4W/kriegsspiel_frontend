@@ -52,7 +52,7 @@ export function buildRulerShapes(ruler: Ruler, metersPerPixel: number): OverlayI
   }
 
   const to = ruler.preview
-  if (from && to) {
+  if (from && to && (from.x !== to.x || from.y !== to.y)) {
     meters += Math.hypot(to.x - from.x, to.y - from.y) * metersPerPixel
     items.push(
       { type: 'line', from, to, color: PREVIEW_COLOR, width: 1 },

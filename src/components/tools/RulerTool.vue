@@ -41,7 +41,8 @@ function onPointerDown(e: PointerEvent) {
 }
 
 function onPointerMove(e: PointerEvent) {
-  if (!points.length) return
+  // Над интерфейсом курсор для других игроков стоит на месте — линейка тоже.
+  if (!points.length || isUiEventTarget(e.target)) return
   preview = worldPosFromEvent(e)
   publish()
 }

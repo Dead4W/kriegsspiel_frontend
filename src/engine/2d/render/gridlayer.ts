@@ -1,5 +1,6 @@
 import type { world } from '@/engine/world/world'
 import type { vec2 } from '@/engine/types'
+import { CLIENT_SETTING_KEYS } from '@/enums/clientSettingsKeys'
 
 const GRID_STEP = 100
 // При отдалении шаг удваивается, чтобы линии не сливались.
@@ -25,6 +26,8 @@ export function getGridStep(zoom: number, minGapPx: number): number {
 /** Координатная сетка: линии и подпись "x y" в левом верхнем углу клетки. */
 export class GridLayer {
   draw(ctx: CanvasRenderingContext2D, w: world) {
+    if (!window.CLIENT_SETTINGS[CLIENT_SETTING_KEYS.SHOW_GRID]) return
+
     const cam = w.camera
     const from = cam.screenToWorld({ x: 0, y: 0 })
     const to = cam.screenToWorld(cam.viewport)

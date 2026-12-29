@@ -984,6 +984,7 @@
     "show_unit_commands_only_selected": "Show only for selected units",
     "opacity_commands": "Command opacity",
     "size_unit": "Unit size",
+    "show_grid": "Show grid on map",
     "show_hp_unit_on_map": "Show unit HP on map",
     "show_unit_modificators": "Show icon modificators on unit",
     "show_unit_vision": "Show unit vision radius",

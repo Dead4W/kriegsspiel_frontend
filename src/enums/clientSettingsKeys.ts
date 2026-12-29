@@ -51,6 +51,9 @@ export const CLIENT_SETTING_KEYS = {
   // Иконки модификатора над юнитом
   SHOW_UNIT_MODIFICATORS: 'showUnitModificators',
 
+  // Показывать координатную сетку на карте
+  SHOW_GRID: 'showGrid',
+
   // Показать карту лесов
   SHOW_FOREST_MAP: 'showForestMap',
 
@@ -166,6 +169,7 @@ function getDefaultSettings(): Partial<Record<ClientSettingKey, any>> {
     [CLIENT_SETTING_KEYS.SHOW_UNIT_VISION_ONLY_SELECTED]: false,
     [CLIENT_SETTING_KEYS.SHOW_UNIT_VISION_FOREST_RAYCAST]: true,
     [CLIENT_SETTING_KEYS.SHOW_UNIT_MODIFICATORS]: true,
+    [CLIENT_SETTING_KEYS.SHOW_GRID]: true,
     [CLIENT_SETTING_KEYS.SHOW_FOREST_MAP]: false,
     [CLIENT_SETTING_KEYS.SHOW_OBJECT_MAP]: false,
     [CLIENT_SETTING_KEYS.SHOW_HEIGHT_MAP]: false,

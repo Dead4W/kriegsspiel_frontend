@@ -153,6 +153,11 @@ const uiDef: ClientSettingsUiItem[] = [
   // Other toggles
   {
     kind: 'checkbox',
+    key: CLIENT_SETTING_KEYS.SHOW_GRID,
+    labelI18nKey: 'client_settings.show_grid',
+  },
+  {
+    kind: 'checkbox',
     key: CLIENT_SETTING_KEYS.SHOW_HP_UNIT_ON_MAP,
     labelI18nKey: 'client_settings.show_hp_unit_on_map',
   },

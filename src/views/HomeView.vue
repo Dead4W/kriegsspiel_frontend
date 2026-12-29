@@ -601,7 +601,7 @@ function acceptCookies() {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(rgba(2, 6, 23, 0.55), rgba(2, 6, 23, 0.7));
+  background: linear-gradient(rgba(2, 6, 23, 0.68), rgba(2, 6, 23, 0.8));
 }
 
 /* переключатель языка */

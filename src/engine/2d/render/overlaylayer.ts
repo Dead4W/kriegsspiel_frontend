@@ -6,7 +6,7 @@ import type {
   OverlayText
 } from '@/engine/types/overlayTypes.ts'
 import {debugPerformance} from "@/engine/debugPerformance.ts";
-import {CLIENT_SETTING_KEYS} from "@/enums/clientSettingsKeys.ts";
+import {translate} from '@/i18n'
 
 type Cam = {
   zoom: number
@@ -51,33 +51,30 @@ export class overlaylayer {
     for (const c of circles) this.drawCircle(ctx, cam, canvas, c)
     for (const r of rects) this.drawRect(ctx, cam, canvas, r)
     for (const t of texts) this.drawText(ctx, cam, canvas, t)
-    this.drawDebugCursorCoords(ctx, w, canvas)
     if (performance.now() - this.lastDastOffsetEdit > 10) { // every 10ms
       this.lineDashOffset++
       this.lastDastOffsetEdit = performance.now()
     }
   }
 
-  private drawDebugCursorCoords(
-    ctx: CanvasRenderingContext2D,
-    w: world,
-    canvas: HTMLCanvasElement,
-  ) {
-    if (!window.CLIENT_SETTINGS[CLIENT_SETTING_KEYS.DEBUG_MODE]) return
-
+  /** Рисуется отдельно от draw(): надпись экранная, клип активных зон её резать не должен. */
+  drawCursorCoords(ctx: CanvasRenderingContext2D, w: world) {
     const pos = w.cursor.getCurrentPos()
-    const label = `Cursor: X ${Math.round(pos.x)} Y ${Math.round(pos.y)}`
+    const label = translate('map.cursor_coords', {
+      x: Math.round(pos.x),
+      y: Math.round(pos.y),
+    })
 
     ctx.save()
     ctx.font = '12px monospace'
     ctx.textAlign = 'left'
     ctx.textBaseline = 'bottom'
+    ctx.lineJoin = 'round'
     ctx.fillStyle = 'rgba(255, 255, 255, 0.95)'
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)'
     ctx.lineWidth = 3
     const x = 12
-    const viewportHeight = canvas.clientHeight || w.camera.viewport.y
-    const y = viewportHeight - 12
+    const y = w.camera.viewport.y - 12
     ctx.strokeText(label, x, y)
     ctx.fillText(label, x, y)
     ctx.restore()

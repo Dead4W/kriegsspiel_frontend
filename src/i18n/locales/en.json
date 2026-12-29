@@ -966,6 +966,10 @@
     }
   },
 
+  "map": {
+    "cursor_coords": "Coordinates: X {x} Y {y}"
+  },
+
   "client_settings": {
     "title": "Settings",
     "language": "Language",

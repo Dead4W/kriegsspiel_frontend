@@ -972,6 +972,10 @@
     }
   },
 
+  "map": {
+    "cursor_coords": "Координаты: X {x} Y {y}"
+  },
+
   "client_settings": {
     "title": "Настройки",
     "language": "Язык",

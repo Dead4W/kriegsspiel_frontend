@@ -1,5 +1,6 @@
 import type { world } from '@/engine/world/world'
 import { maplayer } from './maplayer'
+import { GridLayer } from './gridlayer'
 import { unitlayer } from './unitlayer'
 import { overlaylayer } from './overlaylayer'
 import {cursorlayer} from "@/engine/2d/render/cursorlayer.ts";
@@ -17,6 +18,7 @@ export class canvasrenderer {
   private overlayCtx: CanvasRenderingContext2D
 
   private map = new maplayer()
+  private grid = new GridLayer()
   private units = new unitlayer()
   private overlay = new overlaylayer();
   private cursor = new cursorlayer();
@@ -93,6 +95,9 @@ export class canvasrenderer {
         debugPerformance('map.draw', () => {
           this.map.draw(this.ctx, w)
         })
+        debugPerformance('grid.draw', () => {
+          this.grid.draw(this.ctx, w)
+        })
         debugPerformance('paint.draw', () => {
           this.paint.draw(this.ctx, w)
         })
@@ -127,6 +132,8 @@ export class canvasrenderer {
       } finally {
         releaseClip()
       }
+
+      this.overlay.drawCursorCoords(this.overlayCtx, w)
     })
   }
 

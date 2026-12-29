@@ -45,7 +45,7 @@ const DEFAULT_UNIT_COSTS: Record<string, number> = {
   marine: 20,
   artillery: 15,
   cavalry: 12,
-  gatling: 150,
+  gatling: 200,
 }
 
 export function isLimitTeam(team: string): team is LimitTeam {

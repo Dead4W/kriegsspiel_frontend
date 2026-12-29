@@ -5,6 +5,7 @@ import { GenericUnit } from "@/engine/units/genericUnit";
 import type { UnitStats } from "@/engine/units/baseUnit";
 import { unitType } from "@/engine/units/types";
 import { world } from "@/engine/world/world";
+import { prepareIncomingUnitUpdate } from "@/engine/world/remoteUnitIngest";
 
 const stats: UnitStats = {
   maxHp: 10,
@@ -83,5 +84,40 @@ describe("settling remote move frames", () => {
     expect(dirty).toHaveLength(1);
     expect(dirty[0]!.unit.pos).toEqual({ x: 400, y: 500 });
     expect(dirty[0]!.frames).toEqual([]);
+  });
+});
+
+describe("angle of a remotely moved unit", () => {
+  const base = { id: "line", type: unitType.GENERAL, team: Team.BLUE };
+  const frames = [
+    { t: 0, pos: { x: 10, y: 10 } },
+    { t: 80, pos: { x: 40, y: 10 } },
+  ];
+  const receive = (angle: number, x: number, withFrames: boolean) => {
+    const units = window.ROOM_WORLD.units;
+    const { state, queueFrames } = prepareIncomingUnitUpdate(
+      { ...base, pos: { x, y: 10 }, angle }, withFrames ? frames : undefined, units.get("line")?.pos,
+    );
+    const unit = units.upsert(state, "remote");
+    if (queueFrames) unit.applyRemoteFrames(queueFrames);
+    return unit;
+  };
+  const finish = () => window.ROOM_WORLD.units.syncRemoteMoveFrames(performance.now() + 1_000);
+
+  it("is the sender's one, not the direction of the drag", () => {
+    receive(1, 10, false);
+    const unit = receive(1, 40, true);
+    finish();
+    expect(unit.pos).toEqual({ x: 40, y: 10 });
+    expect(unit.angle).toBe(1);
+    expect(window.ROOM_WORLD.units.getDirty()).toEqual([]);
+  });
+
+  it("keeps a turn that arrives while the unit is still moving", () => {
+    receive(1, 10, false);
+    receive(1, 40, true);
+    const unit = receive(2, 40, false);
+    finish();
+    expect(unit.angle).toBe(2);
   });
 });

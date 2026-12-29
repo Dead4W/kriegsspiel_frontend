@@ -17,5 +17,7 @@ export type PaintStroke = {
   mode?: 'draw' | 'erase'
   /** When true, stroke is visible to players (umpire-only strokes are hidden from players). */
   sharedForPlayers?: boolean
+  /** Whose board it was drawn on ('admin', 'red', 'red:<user id>'); set by the server. */
+  board?: string
 }
 

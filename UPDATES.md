@@ -1,5 +1,9 @@
 [2026-12-29]
 - Cursor, paint and ruler reach other players faster; paint undo removes the whole last stroke
+- Umpire - sees players' paint and rulers, live and after reconnecting
+- Planning - the umpire's cursor, paint and ruler are shown to a side while they are inside its spawn zone; the server cuts everything outside it
+- Units - a unit moved by another player keeps the angle its owner gave it, and turning a unit while planning is synced between players and the umpire
+- Paint - a shared or copied eraser wipes only what its author's side drew
 - Shared cursor moves smoothly even when packets arrive unevenly
 - 2D map - attacks are shown as animated gunfire and area fire as falling shells with small explosions, instead of arrows and a circle; the heavier the estimated damage, the denser the fire
 - Direct view - enemy fire is shown on each of your units under attack; hidden shooters stay approximate, so the fire does not reveal how many there are

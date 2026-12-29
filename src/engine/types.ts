@@ -12,4 +12,6 @@ export interface mapmeta {
 export type MoveFrame = {
   t: number        // секунды от начала движения
   pos: vec2
+  /** Поворот юнита; по сети не ходит, получатель берёт его из состояния юнита */
+  angle?: number
 }

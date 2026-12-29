@@ -22,6 +22,9 @@ export type PreparedRemoteUnitUpdate = {
  * A packet's `pos` is where the sender already stands. Frames are only a
  * path for a screen to walk there. Without a renderer the destination is
  * applied at once, or a later dirty flush would republish the spawn point.
+ *
+ * The angle is the sender's too: dragging a unit does not turn it, so the
+ * direction of the path says nothing about where the unit faces.
  */
 export function prepareIncomingUnitUpdate(
   incoming: unitstate,
@@ -36,9 +39,15 @@ export function prepareIncomingUnitUpdate(
 
   if (existingPos) {
     state.pos = { ...existingPos }
+    // Comes with the frames, after the ones still being played.
+    delete state.angle
   } else if (options?.missingPos) {
     state.pos = { ...options.missingPos }
   }
 
-  return { state, queueFrames: frames }
+  const { angle } = incoming
+  return {
+    state,
+    queueFrames: typeof angle === 'number' ? frames.map((frame) => ({ ...frame, angle })) : frames,
+  }
 }

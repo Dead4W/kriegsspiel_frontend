@@ -45,6 +45,7 @@ export class unitregistry {
     if (existing) {
       const preservedAuthor = existing.roomMapUserId
       const { periodicBatch, triggers, aiTriggers, ...rest } = state
+      if (typeof rest.angle !== 'number') delete rest.angle
       Object.assign(existing, rest)
       if (rest.pos) {
         existing.pos = cloneVec2(rest.pos)
@@ -61,6 +62,7 @@ export class unitregistry {
       // destination marker in sync with the commands used to draw its path.
       existing.refreshFuturePos()
       if (source === 'remote') {
+        if (rest.angle !== undefined) existing.setPendingRemoteAngle(rest.angle)
         this.dirty.delete(existing.id)
         this.markSynced(existing)
       }

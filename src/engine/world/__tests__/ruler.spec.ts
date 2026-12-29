@@ -132,6 +132,36 @@ describe("cursor frames", () => {
   });
 });
 
+describe("umpire cursor outside the spawn zone", () => {
+  const packet = (startedAt: number, frames: { t: number; pos: typeof A }[], hiddenAt?: number) => ({
+    name: "umpire", team: Team.ADMIN, lastSeen: 0, pos: frames[0]?.pos ?? A, frames, hiddenAt,
+    timeline: { id: "u", startedAt, sentAt: startedAt + 150 },
+  });
+
+  it("disappears at the moment it leaves and reappears at the new place", () => {
+    const clock = new playbackclock();
+    const cursor = new cursorregistry(clock);
+    const shownAt = (time: number) =>
+      cursor.getRemoteCursors(time + (0 - clock.timeOf("u", 0))).map((c) => c.pos);
+
+    cursor.upsertRemoteCursor(packet(0, [{ t: 0, pos: A }, { t: 50, pos: B }], 100), 150);
+    expect(shownAt(99)).toEqual([B]);
+    expect(shownAt(100)).toEqual([]);
+
+    cursor.upsertRemoteCursor(packet(150, [], 0), 300);
+    expect(shownAt(120)).toEqual([]);
+
+    cursor.upsertRemoteCursor(packet(300, [{ t: 0, pos: C }]), 450);
+    expect(shownAt(300)).toEqual([C]);
+  });
+
+  it("does not show a cursor that has never been inside", () => {
+    const cursor = new cursorregistry();
+    cursor.upsertRemoteCursor(packet(0, [], 0), 150);
+    expect(cursor.getRemoteCursors(200)).toEqual([]);
+  });
+});
+
 describe("overlay channels", () => {
   it("clears one owner without touching the others", () => {
     const overlay = new overlaystate();

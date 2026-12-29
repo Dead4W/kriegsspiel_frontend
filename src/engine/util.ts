@@ -81,6 +81,7 @@ export function interpolateMoveFrames(
           x: a.pos.x + (b.pos.x - a.pos.x) * t,
           y: a.pos.y + (b.pos.y - a.pos.y) * t,
         },
+        angle: a.angle,
       })
     }
   }

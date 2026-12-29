@@ -9,6 +9,8 @@ export type CursorObject = {
   frames: MoveFrame[],
   lastSeen: number,
   pos: vec2
+  /** Когда от начала пакета курсор судьи покинул зону спавна игрока; ставит сервер */
+  hiddenAt?: number
   /** Нет у клиентов со старой версией: их пакеты играются с момента прихода */
   timeline?: PacketTimeline
 }
@@ -20,7 +22,7 @@ export class cursorregistry {
   private hasUnsampledMove = false;
   private lastSentPos: vec2 | null = null;
   /** path — на шкале времени отправителя (cursor.timeline) */
-  private remoteCursors = new Map<string, { cursor: CursorObject, path: MoveFrame[] }>();
+  private remoteCursors = new Map<string, { cursor: CursorObject, path: MoveFrame[], hiddenAt: number }>();
 
   constructor(private readonly clock = new playbackclock()) {}
 
@@ -77,21 +79,32 @@ export class cursorregistry {
     if (timeline) this.clock.receive(timeline, now)
 
     const existing = this.remoteCursors.get(cursor.name)
+    const startedAt = timeline?.startedAt ?? now
+    const hiddenAt = cursor.hiddenAt === undefined ? Infinity : startedAt + cursor.hiddenAt
+    if (!cursor.frames.length) {
+      // Курсор весь пакет был вне зоны: важен только первый такой момент.
+      if (existing) existing.hiddenAt = Math.min(existing.hiddenAt, hiddenAt)
+      return
+    }
+
     // У другого клиента того же игрока своя шкала, продолжать старую нельзя.
-    const isContinued = !!timeline && existing?.cursor.timeline?.id === timeline.id
+    // Скрытый курсор появляется на новом месте, а не едет туда от старого.
+    const isContinued = !!timeline
+      && existing?.cursor.timeline?.id === timeline.id
+      && existing.hiddenAt === Infinity
     const path = appendPath(
       isContinued ? existing.path : [],
       cursor.frames,
-      timeline?.startedAt ?? now,
+      startedAt,
       this.clock.timeOf(timeline?.id, now),
     )
-    this.remoteCursors.set(cursor.name, { cursor, path })
+    this.remoteCursors.set(cursor.name, { cursor, path, hiddenAt })
   }
 
   getRemoteCursors(now = performance.now()): CursorObject[] {
-    return [...this.remoteCursors.values()].map(({ cursor, path }) => ({
-      ...cursor,
-      pos: samplePath(path, this.clock.timeOf(cursor.timeline?.id, now)) ?? cursor.pos,
-    }))
+    return [...this.remoteCursors.values()].flatMap(({ cursor, path, hiddenAt }) => {
+      const time = this.clock.timeOf(cursor.timeline?.id, now)
+      return time < hiddenAt ? [{ ...cursor, pos: samplePath(path, time) ?? cursor.pos }] : []
+    })
   }
 }

@@ -1,12 +1,28 @@
 import type {world} from "@/engine/world/world.ts";
 import type {vec2} from "@/engine/types.ts";
+import type {PaintStroke} from "@/engine/types/paintTypes.ts";
+import {groupStrokesByBoard} from "@/engine/world/paintBoards.ts";
 
 type Cam = {
   zoom: number
   worldToScreen(p: vec2): vec2
 }
 
+type PaintCanvas = {
+  canvas: OffscreenCanvas | HTMLCanvasElement
+  ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D
+}
+
+function createPaintCanvas(width: number, height: number): PaintCanvas {
+  const canvas = typeof OffscreenCanvas !== 'undefined'
+    ? new OffscreenCanvas(width, height)
+    : Object.assign(document.createElement('canvas'), { width, height })
+  return { canvas, ctx: canvas.getContext('2d') as PaintCanvas['ctx'] }
+}
+
 export class PaintLayer {
+  /** Чужие доски рисуются отдельно, см. groupStrokesByBoard */
+  private boardCanvas?: PaintCanvas
   private bufferCanvas?: OffscreenCanvas | HTMLCanvasElement
   private bufferCtx?: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D
   private bufferW = 0
@@ -21,12 +37,10 @@ export class PaintLayer {
     const targetH = Math.floor(viewportH * dpr)
 
     if (!this.bufferCanvas || !this.bufferCtx || this.bufferW !== targetW || this.bufferH !== targetH) {
-      this.bufferCanvas =
-        typeof OffscreenCanvas !== 'undefined'
-          ? new OffscreenCanvas(targetW, targetH)
-          : Object.assign(document.createElement('canvas'), { width: targetW, height: targetH })
-
-      this.bufferCtx = this.bufferCanvas.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D
+      const buffer = createPaintCanvas(targetW, targetH)
+      this.bufferCanvas = buffer.canvas
+      this.bufferCtx = buffer.ctx
+      this.boardCanvas = undefined
       this.bufferW = targetW
       this.bufferH = targetH
       this.dirty = true
@@ -61,33 +75,21 @@ export class PaintLayer {
       this.lastCamSig.vpH !== camSig.vpH
 
     if (needRebuild) {
-      bctx.save()
       bctx.clearRect(0, 0, vpW, vpH)
-      bctx.lineCap = 'round'
-      bctx.lineJoin = 'round'
-
-      for (const s of strokes) {
-        const n = s.points.length >> 1
-        if (n < 2) continue
-
-        const mode = s.mode ?? 'draw'
-        bctx.globalCompositeOperation = mode === 'erase' ? 'destination-out' : 'source-over'
-        bctx.strokeStyle = s.color
-        bctx.lineWidth = Math.max(1, s.width * cam.zoom)
-
-        bctx.beginPath()
-        const p0 = cam.worldToScreen({ x: s.points[0]!, y: s.points[1]! })
-        bctx.moveTo(p0.x, p0.y)
-
-        for (let i = 1; i < n; i++) {
-          const p = cam.worldToScreen({ x: s.points[i << 1]!, y: s.points[(i << 1) + 1]! })
-          bctx.lineTo(p.x, p.y)
+      const boards = groupStrokesByBoard(strokes, window.PLAYER.team)
+      for (const [index, boardStrokes] of boards.entries()) {
+        if (index === 0) {
+          this.drawStrokes(bctx, cam, boardStrokes)
+          continue
         }
-
-        bctx.stroke()
+        this.boardCanvas ??= createPaintCanvas(this.bufferW, this.bufferH)
+        const { canvas, ctx: boardCtx } = this.boardCanvas
+        const dpr = window.devicePixelRatio || 1
+        boardCtx.setTransform(dpr, 0, 0, dpr, 0, 0)
+        boardCtx.clearRect(0, 0, vpW, vpH)
+        this.drawStrokes(boardCtx, cam, boardStrokes)
+        bctx.drawImage(canvas, 0, 0, vpW, vpH)
       }
-
-      bctx.restore()
 
       this.lastPaintVersion = paintVersion
       this.lastCamSig = camSig
@@ -98,5 +100,33 @@ export class PaintLayer {
     // drawImage arguments are in CSS px because main ctx already has DPR transform.
     ctx.drawImage(this.bufferCanvas as any, 0, 0, vpW, vpH)
   }
-}
 
+  private drawStrokes(ctx: PaintCanvas['ctx'], cam: Cam, strokes: PaintStroke[]) {
+    ctx.save()
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+
+    for (const s of strokes) {
+      const n = s.points.length >> 1
+      if (n < 2) continue
+
+      const mode = s.mode ?? 'draw'
+      ctx.globalCompositeOperation = mode === 'erase' ? 'destination-out' : 'source-over'
+      ctx.strokeStyle = s.color
+      ctx.lineWidth = Math.max(1, s.width * cam.zoom)
+
+      ctx.beginPath()
+      const p0 = cam.worldToScreen({ x: s.points[0]!, y: s.points[1]! })
+      ctx.moveTo(p0.x, p0.y)
+
+      for (let i = 1; i < n; i++) {
+        const p = cam.worldToScreen({ x: s.points[i << 1]!, y: s.points[(i << 1) + 1]! })
+        ctx.lineTo(p.x, p.y)
+      }
+
+      ctx.stroke()
+    }
+
+    ctx.restore()
+  }
+}

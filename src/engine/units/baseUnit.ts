@@ -692,6 +692,11 @@ export abstract class BaseUnit {
     }
   }
 
+  /** Юнит повернули, пока он ещё едет: старые кадры не должны вернуть прежний угол. */
+  setPendingRemoteAngle(angle: number) {
+    for (const frame of this.remoteMoveFrames) frame.angle = angle
+  }
+
   hasPendingRemoteFrames(): boolean {
     return this.remoteMoveFrames.length > 0
   }
@@ -706,7 +711,7 @@ export abstract class BaseUnit {
     }
 
     const last = this.remoteMoveFrames[this.remoteMoveFrames.length - 1]!
-    this.rotateTowardsPoint(last.pos)
+    this.angle = last.angle ?? this.angle
     this.pos = cloneVec2(last.pos)
     this.remoteMoveFrames = []
     return true
@@ -723,7 +728,7 @@ export abstract class BaseUnit {
       this.remoteMoveFrames[0]!.t <= now - this.remoteMoveFrameStart
       ) {
       const frame = this.remoteMoveFrames.shift()!
-      this.rotateTowardsPoint(frame.pos)
+      this.angle = frame.angle ?? this.angle
       this.pos = cloneVec2(frame.pos);
       hasPositionUpdate = true
     }

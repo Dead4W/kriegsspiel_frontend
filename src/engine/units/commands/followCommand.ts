@@ -121,8 +121,9 @@ export class FollowCommand extends BaseCommand<UnitCommandTypes.Follow, FollowCo
     void dt
     const target = this.resolveTarget(unit)
     if (!target) {
-      this.removeFollowMoves(unit)
+      // Before the queue is stored again, or the stored order would never end.
       this.state.completed = true
+      this.removeFollowMoves(unit)
       return
     }
 

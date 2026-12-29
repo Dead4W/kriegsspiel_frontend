@@ -1,5 +1,6 @@
 [2026-12-29]
 - Formations - add camp (rest): 50% damage, x2 fatigue recovery that does not stack with houses; 30 minutes to enter or leave, moves wait in the queue, attacks do not
+- Orders - fix follow: units walk after their target again
 - Unit details - show fatigue gain and recovery per minute
 - Sharing - cursor, paint and ruler reach other players faster, and the shared cursor moves smoothly
 - Sharing - units dragged by another player move together with their cursor

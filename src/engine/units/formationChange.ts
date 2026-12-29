@@ -15,6 +15,7 @@ const PARALLEL_COMMAND_TYPES: readonly UnitCommandTypes[] = [
   UnitCommandTypes.Attack,
   UnitCommandTypes.Retreat,
   UnitCommandTypes.Delivery,
+  UnitCommandTypes.Follow,
 ]
 
 function newFormationOf(command: UnitCommands[number]): FormationType {

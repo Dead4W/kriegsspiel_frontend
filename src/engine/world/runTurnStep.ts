@@ -316,10 +316,30 @@ function separateOverlappingStandingUnits(units: UnitLike[], worldInstance: worl
   }
 }
 
+/**
+ * Lets follow orders put their moves in the queue. Done before the step reads
+ * the queue, so these moves are treated like any other: a camp is broken first
+ * and the unit still fires on its way.
+ */
+function updateFollowOrders(unit: UnitLike, dt: number) {
+  if (unit.isRetreat) return
+  const follow = unit.getCommands().find((command) => (
+    command.type === UnitCommandTypes.Follow && !command.isFinished(unit)
+  ))
+  follow?.update(unit, dt)
+}
+
+/** An unfinished command that takes a turn; a follow order only issues moves. */
+function isActiveTurnCommand(unit: UnitLike, command: ReturnType<UnitLike['getCommands']>[number]): boolean {
+  return command.type !== UnitCommandTypes.Follow && !command.isFinished(unit)
+}
+
 export function processUnitCommands(worldInstance: world, dt: number) {
   const units = worldInstance.units.list();
   for (const unit of units) {
-    if (unit.alive) queueFormationExitBeforeMoves(unit)
+    if (!unit.alive) continue
+    updateFollowOrders(unit, dt)
+    queueFormationExitBeforeMoves(unit)
   }
   sortUnitsForTurnStep(units);
   resetInactiveColumnFormations(units)
@@ -329,7 +349,7 @@ export function processUnitCommands(worldInstance: world, dt: number) {
   for (const unit of units) {
     if (!unit.alive) continue;
     const commands = unit.getCommands();
-    const firstActiveCommand = commands.find((cmd) => !cmd.isFinished(unit));
+    const firstActiveCommand = commands.find((cmd) => isActiveTurnCommand(unit, cmd));
     const isMovingNow = firstActiveCommand?.type === UnitCommandTypes.Move;
     applyAutoEnvironment(unit, isMovingNow ? "moving" : "standing");
   }
@@ -404,6 +424,13 @@ export function processUnitCommands(worldInstance: world, dt: number) {
         continue;
       }
 
+      // Its moves are in the queue already and take their own turn.
+      if (cmd.type === UnitCommandTypes.Follow) {
+        cmd.start(unit);
+        goodCommands.push(cmd);
+        continue;
+      }
+
       if ([UnitCommandTypes.Attack, UnitCommandTypes.Retreat, UnitCommandTypes.Delivery].includes(cmd.type)) {
         cmd.start(unit);
         cmd.update(unit, dt);
@@ -445,7 +472,7 @@ export function processUnitCommands(worldInstance: world, dt: number) {
     }
 
     unit.setCommands(goodCommands);
-    const nextActiveCommand = goodCommands.find((cmd) => !cmd.isFinished(unit));
+    const nextActiveCommand = goodCommands.find((cmd) => isActiveTurnCommand(unit, cmd));
     const isMovingAfterStep = nextActiveCommand?.type === UnitCommandTypes.Move;
     applyAutoEnvironment(unit, isMovingAfterStep ? "moving" : "standing");
     unit.setDirty();

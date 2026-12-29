@@ -5,6 +5,13 @@ import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { Team } from '@/enums/teamKeys'
 import { ROOM_SETTING_KEYS } from '@/enums/roomSettingsKeys'
+import { getSpawnUnitTypes } from '@/engine/resourcePack/units'
+import {
+  getTeamUnitPoints,
+  getUnitCost,
+  isGeneralType,
+  isUnitShopEnabled,
+} from '@/game/unitLimits'
 
 const props = defineProps<{
   team: Team.RED | Team.BLUE
@@ -69,6 +76,25 @@ const unitLimits = computed<UnitLimit[]>(() => {
     .sort((a, b) => a.type.localeCompare(b.type))
 })
 
+const isShop = isUnitShopEnabled()
+
+const shopItems = computed(() => {
+  if (!isShop) return []
+  const caps = new Map(unitLimits.value.map(({ type, limit }) => [type, limit]))
+  return getSpawnUnitTypes().map((type) => {
+    const details = isGeneralType(type)
+      ? []
+      : [t('planningEntryModal.cost', { cost: getUnitCost(type) })]
+    if (caps.has(type)) {
+      const cap = caps.get(type)
+      details.push(
+        cap ? t('planningEntryModal.cap', { cap }) : t('planningEntryModal.not_allowed'),
+      )
+    }
+    return { type, details: details.join(' · ') }
+  })
+})
+
 function unitLabel(type: string): string {
   const key = `unit.${type}`
   return te(key) ? t(key) : type
@@ -101,7 +127,7 @@ function renderMarkdown(text: string): string {
   <div class="planning-entry-modal-overlay">
     <div
       class="planning-entry-modal"
-      :class="{ 'planning-entry-modal--with-content': briefingText || unitLimits.length }"
+      :class="{ 'planning-entry-modal--with-content': briefingText || unitLimits.length || isShop }"
     >
       <h2>{{ t('planningEntryModal.title') }}</h2>
       <p>
@@ -113,7 +139,16 @@ function renderMarkdown(text: string): string {
         class="briefing markdown"
         v-html="renderMarkdown(briefingText)"
       />
-      <section v-if="unitLimits.length" class="unit-limits">
+      <section v-if="isShop" class="unit-limits">
+        <h3>{{ t('planningEntryModal.shop', { points: getTeamUnitPoints(team) }) }}</h3>
+        <ul>
+          <li v-for="item in shopItems" :key="item.type">
+            <span>{{ unitLabel(item.type) }}</span>
+            <span>{{ item.details }}</span>
+          </li>
+        </ul>
+      </section>
+      <section v-else-if="unitLimits.length" class="unit-limits">
         <h3>{{ t('planningEntryModal.unit_limits') }}</h3>
         <ul>
           <li v-for="unitLimit in unitLimits" :key="unitLimit.type">

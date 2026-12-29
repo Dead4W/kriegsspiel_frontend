@@ -196,6 +196,11 @@ function applyRoomSettings(id: uuid, options?: Record<string, any>, params?: Rec
   if (teamUnitLimits && typeof teamUnitLimits === 'object') {
     window.ROOM_SETTINGS.teamUnitLimits = teamUnitLimits
   }
+  // Assigned even when absent, so a shop left behind by the previous room does
+  // not carry over into one that has none.
+  window.ROOM_SETTINGS.unitLimitMode = options.unitLimitMode === 'shop' ? 'shop' : 'static'
+  window.ROOM_SETTINGS.teamUnitPoints = options.teamUnitPoints ?? {}
+  window.ROOM_SETTINGS.unitCosts = options.unitCosts ?? {}
   const perTeamSettingsFromOptions = options.perTeamSettings as Record<string, { briefing?: string }> | undefined
   if (perTeamSettingsFromOptions && typeof perTeamSettingsFromOptions === 'object') {
     window.ROOM_SETTINGS.perTeamSettings = {

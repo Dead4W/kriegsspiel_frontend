@@ -5,7 +5,12 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { Team } from "@/enums/teamKeys";
 import { RoomGameStage } from "@/enums/roomStage";
 import { world } from "@/engine/world/world";
-import { findTeamUnitLimitViolations } from "@/game/planningSpawns";
+import {
+  findTeamPointsViolations,
+  findTeamUnitLimitViolations,
+  getTeamPointsBudget,
+} from "@/game/planningSpawns";
+import { createUnitLimitsDraft, seedShopDraft, toUnitLimitOptions } from "@/game/unitLimits";
 import type { unitstate } from "@/engine/units/types";
 import defaultResourcePack from "../../../public/assets/default_resourcepack.json";
 
@@ -209,5 +214,94 @@ describe("unit limits before war", () => {
     ]);
 
     expect(findTeamUnitLimitViolations()).toEqual([]);
+  });
+});
+
+describe("the unit shop", () => {
+  beforeEach(() => {
+    window.ROOM_SETTINGS = {
+      unitLimitMode: "shop",
+      teamUnitPoints: { [Team.RED]: 50 },
+      unitCosts: { infantry: 10, marine: 20, general: 500 },
+      teamUnitLimits: { [Team.RED]: { marine: 1, general: 1 } },
+    } as unknown as typeof window.ROOM_SETTINGS;
+  });
+
+  it("sells units until the points run out", () => {
+    instance.addUnits([100, 160, 220, 280, 340, 400].map((x) => place(x, "infantry")));
+
+    expect(countByType(instance).infantry).toBe(5);
+    expect(getTeamPointsBudget(Team.RED)).toEqual({ team: Team.RED, spent: 50, points: 50 });
+  });
+
+  it("holds a type to its maximum even with points to spare", () => {
+    instance.addUnits([place(100), place(160)]);
+
+    expect(countByType(instance).marine).toBe(1);
+  });
+
+  it("holds the general to its limit and never charges for it", () => {
+    instance.addUnits([place(100, "general"), place(160, "general")]);
+
+    expect(countByType(instance).general).toBe(1);
+    expect(getTeamPointsBudget(Team.RED)?.spent).toBe(0);
+  });
+
+  it("ignores points and costs while the limit is static", () => {
+    window.ROOM_SETTINGS.unitLimitMode = "static";
+    instance.addUnits([100, 160, 220, 280, 340, 400].map((x) => place(x, "infantry")));
+
+    expect(countByType(instance).infantry).toBe(6);
+  });
+
+  it("stops charging once the war has started", () => {
+    window.ROOM_SETTINGS.teamUnitPoints = { [Team.RED]: 0 };
+    instance.stage = RoomGameStage.WAR;
+    instance.addUnits([place(100, "infantry")]);
+
+    expect(countByType(instance).infantry).toBe(1);
+  });
+
+  it("reports a side whose points were cut below its force", () => {
+    instance.addUnits([place(100, "infantry"), place(160, "infantry")]);
+    window.ROOM_SETTINGS.teamUnitPoints = { [Team.RED]: 15 };
+
+    expect(findTeamPointsViolations()).toEqual([{ team: Team.RED, spent: 20, points: 15 }]);
+  });
+});
+
+describe("editing the unit limit", () => {
+  const types = ["infantry", "general", "custom"];
+
+  it("stays static and unlimited unless told otherwise", () => {
+    const options = toUnitLimitOptions(createUnitLimitsDraft(), types);
+
+    expect(options.unitLimitMode).toBe("static");
+    expect(options.teamUnitLimits).toEqual({ [Team.RED]: {}, [Team.BLUE]: {} });
+  });
+
+  it("prices every type but the general, which gets a limit instead", () => {
+    const draft = createUnitLimitsDraft({ unitLimitMode: "shop" });
+    seedShopDraft(draft, types);
+    const options = toUnitLimitOptions(draft, types);
+
+    expect(options.unitCosts).toEqual({ infantry: 10, custom: 10 });
+    expect(options.teamUnitLimits[Team.RED]).toEqual({ general: 1 });
+  });
+
+  it("survives the trip to the server and back", () => {
+    const draft = createUnitLimitsDraft({
+      unitLimitMode: "shop",
+      teamUnitLimits: { [Team.RED]: { infantry: null, general: 2 }, [Team.BLUE]: [] },
+      teamUnitPoints: { [Team.RED]: 120, [Team.BLUE]: 0 },
+      unitCosts: { infantry: 7 },
+    });
+
+    expect(toUnitLimitOptions(draft, types)).toEqual({
+      unitLimitMode: "shop",
+      teamUnitLimits: { [Team.RED]: { infantry: 0, general: 2 }, [Team.BLUE]: { general: 1 } },
+      teamUnitPoints: { [Team.RED]: 120, [Team.BLUE]: 0 },
+      unitCosts: { infantry: 7 },
+    });
   });
 });

@@ -6,6 +6,7 @@
 - Orders - `contactScript` tells a scripted unit how to act when it meets the enemy out of its general's reach: hold, scout, feint, support, delay, ambush, withdraw
 - Umpire - contact scripts run in the umpire's turn, stop while the general has the unit in reach, and a new order overrules them
 - Icons - environment, formations, suppression, attack, auto-attack, direct view and retreat use SVG icons instead of emoji; `icon` of an environment state or a formation in a resource pack accepts an image URL as well as an emoji; the unit modifiers window and stat modifiers show them too
+- Unit limit - the room can use a shop instead of static limits: each side gets points, each unit type has a cost and an optional maximum; the general costs nothing and keeps a static limit. Set when creating a room or in the umpire's settings during planning
 
 [2026-12-28]
 - Objects Map - railway uses the same movement stats, pathfinding, and 3D rendering as a regular road

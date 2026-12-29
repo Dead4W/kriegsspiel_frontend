@@ -1,6 +1,14 @@
 import { RoomGameStage } from '@/enums/roomStage'
 import { Team } from '@/enums/teamKeys'
 import { unitType, type unitstate } from '@/engine/units/types'
+import {
+  getForceCost,
+  getTeamUnitPoints,
+  getUnitCost,
+  isLimitTeam,
+  isUnitShopEnabled,
+  LIMIT_TEAMS,
+} from '@/game/unitLimits'
 
 type Point = { x: number; y: number }
 
@@ -389,12 +397,44 @@ function buildTeamTypeUsageCounters(extraStates: unitstate[] = []): Record<strin
 export function isTeamUnitTypeSpawnAllowed(team: string, unitType: string, extraStates: unitstate[] = []): boolean {
   if (team !== Team.RED && team !== Team.BLUE) return true
   const limit = getTeamTypeLimit(team, unitType)
-  if (limit === undefined) return true
   if (limit === null) return false
+  const cost = isPointsBudgetActive() ? getUnitCost(unitType) : 0
+  if (limit === undefined && cost <= 0) return true
 
-  const usage = buildTeamTypeUsageCounters(extraStates)
-  const used = usage[team]?.[unitType] || 0
-  return used < limit
+  const usage = buildTeamTypeUsageCounters(extraStates)[team] ?? {}
+  if (limit !== undefined && (usage[unitType] || 0) >= limit) return false
+  return cost <= 0 || getForceCost(usage) + cost <= getTeamUnitPoints(team)
+}
+
+/**
+ * The purse is spent while planning. A unit raised after that is a
+ * reinforcement, held only to its type limit.
+ */
+function isPointsBudgetActive(): boolean {
+  return isUnitShopEnabled() && window.ROOM_WORLD?.stage === RoomGameStage.PLANNING
+}
+
+export type TeamPointsBudget = {
+  team: string
+  spent: number
+  points: number
+}
+
+/** What a side has spent of its purse, or null where no purse applies. */
+export function getTeamPointsBudget(team: string): TeamPointsBudget | null {
+  if (!isPointsBudgetActive() || !isLimitTeam(team)) return null
+  return {
+    team,
+    spent: getForceCost(buildTeamTypeUsageCounters()[team] ?? {}),
+    points: getTeamUnitPoints(team),
+  }
+}
+
+/** Sides whose force costs more than they were given. */
+export function findTeamPointsViolations(): TeamPointsBudget[] {
+  return LIMIT_TEAMS
+    .map(getTeamPointsBudget)
+    .filter((budget): budget is TeamPointsBudget => budget !== null && budget.spent > budget.points)
 }
 
 export type UnitLimitViolation = {

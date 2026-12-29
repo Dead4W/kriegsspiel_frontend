@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Team } from '@/enums/teamKeys'
+import UnitLimitsEditor from '@/components/UnitLimitsEditor.vue'
+import { RoomGameStage } from '@/enums/roomStage'
 import { getSpawnUnitTypes } from '@/engine/resourcePack/units'
+import { createUnitLimitsDraft, toUnitLimitOptions, type LimitTeam } from '@/game/unitLimits'
 
 /**
  * How much of each kind of unit a side may raise during planning.
@@ -14,11 +16,6 @@ import { getSpawnUnitTypes } from '@/engine/resourcePack/units'
  * field — so leaving a type blank is not a shrug, it grants an unlimited
  * number of them.
  */
-type TeamKey = Team.RED | Team.BLUE
-
-/** What a limit input holds: a count, or nothing at all for "no limit". */
-type LimitDraft = Record<string, number | ''>
-
 const props = withDefaults(defineProps<{
   readonly?: boolean
 }>(), {
@@ -34,81 +31,35 @@ const { t } = useI18n()
 const isSaved = ref(false)
 let savedStateTimeout: ReturnType<typeof setTimeout> | undefined
 
-const limits = ref<Record<TeamKey, LimitDraft>>({
-  [Team.RED]: {},
-  [Team.BLUE]: {},
-})
-
-const teams = computed(() => [
-  { key: Team.RED as TeamKey, label: t('team.red') },
-  { key: Team.BLUE as TeamKey, label: t('team.blue') },
-])
+/** The server only takes a new allowance while the sides are still setting up. */
+const isPlanning = window.ROOM_WORLD.stage === RoomGameStage.PLANNING
+const isLocked = computed(() => props.readonly || !isPlanning)
 
 const unitTypes = computed(() => getSpawnUnitTypes().map((type) => ({
   type: String(type),
   label: t(`unit.${type}`),
 })))
 
-function storedLimits(): Record<string, Record<string, unknown>> {
-  for (const store of [window.ROOM_SETTINGS, window.ROOM_PARAMS] as Array<
-    Record<string, unknown> | undefined
-  >) {
-    const source = store?.teamUnitLimits
-    if (source && typeof source === 'object') {
-      return source as Record<string, Record<string, unknown>>
-    }
-  }
-  return {}
+function readDraft() {
+  return createUnitLimitsDraft({
+    ...window.ROOM_SETTINGS,
+    teamUnitLimits: window.ROOM_SETTINGS?.teamUnitLimits ?? window.ROOM_PARAMS?.teamUnitLimits,
+  })
 }
 
-function readTeam(team: TeamKey): LimitDraft {
-  const stored = storedLimits()[team]
-  const draft: LimitDraft = {}
-  if (!stored || typeof stored !== 'object') return draft
-
-  for (const [type, value] of Object.entries(stored)) {
-    // The server normalises anything unusable to null, which is a type nobody
-    // may raise — zero says that in a number field.
-    draft[type] = value === null ? 0 : Math.max(0, Math.floor(Number(value) || 0))
-  }
-  return draft
-}
-
-function syncFromRoomSettings() {
-  limits.value = {
-    [Team.RED]: readTeam(Team.RED),
-    [Team.BLUE]: readTeam(Team.BLUE),
-  }
-}
-
-/** The blanks are dropped rather than sent as zero: they mean "unlimited". */
-function payloadFor(draft: LimitDraft): Record<string, number> {
-  const payload: Record<string, number> = {}
-  for (const [type, value] of Object.entries(draft)) {
-    if (value === '' || value === null || value === undefined) continue
-    payload[type] = Math.max(0, Math.floor(Number(value) || 0))
-  }
-  return payload
-}
+const draft = ref(readDraft())
 
 function save() {
-  if (props.readonly) return
-  const payload = {
-    [Team.RED]: payloadFor(limits.value[Team.RED]),
-    [Team.BLUE]: payloadFor(limits.value[Team.BLUE]),
-  }
+  if (isLocked.value) return
+  const options = toUnitLimitOptions(draft.value, unitTypes.value.map(({ type }) => type))
 
   window.ROOM_WORLD.events.emit('api', {
     type: 'room_options_update',
-    data: { teamUnitLimits: payload },
+    data: options,
   })
-
-  for (const store of [window.ROOM_SETTINGS, window.ROOM_PARAMS] as Array<
-    Record<string, unknown> | undefined
-  >) {
-    if (!store) continue
-    store.teamUnitLimits = payload
-  }
+  Object.assign(window.ROOM_SETTINGS, options)
+  if (window.ROOM_PARAMS) window.ROOM_PARAMS.teamUnitLimits = options.teamUnitLimits
+  draft.value = readDraft()
 
   isSaved.value = true
   if (savedStateTimeout) clearTimeout(savedStateTimeout)
@@ -117,34 +68,11 @@ function save() {
   }, 2000)
 }
 
-function clearTeam(team: TeamKey) {
-  limits.value[team] = {}
-}
-
-/** Gives both sides the same allowance, which is how most scenarios start. */
-function mirrorToOtherTeam(from: TeamKey) {
-  const other = from === Team.RED ? Team.BLUE : Team.RED
-  limits.value[other] = { ...limits.value[from] }
-}
-
-function usedBy(team: TeamKey, type: string): number {
+function usedBy(team: LimitTeam, type: string): number {
   return window.ROOM_WORLD.units.list()
-    .filter((unit) => unit.team === team && unit.type === type)
+    .filter((unit) => unit.team === team && unit.type === type && !unit.hypothetical)
     .length
 }
-
-/** A limit already broken by what is on the board is worth flagging. */
-function isOverspent(team: TeamKey, type: string): boolean {
-  const limit = limits.value[team][type]
-  if (limit === '' || limit === undefined) return false
-  return usedBy(team, type) > Number(limit)
-}
-
-watch(
-  () => [window.ROOM_SETTINGS?.teamUnitLimits, window.ROOM_PARAMS?.teamUnitLimits],
-  () => syncFromRoomSettings(),
-  { deep: true, immediate: true }
-)
 
 onBeforeUnmount(() => {
   if (savedStateTimeout) clearTimeout(savedStateTimeout)
@@ -155,60 +83,24 @@ onBeforeUnmount(() => {
 <template>
   <section class="unit-limits-tab">
     <div class="settings-group">
-      <h3>{{ t('tools.admin.settings_modal.unit_limits.group_title') }}</h3>
-      <p class="hint">{{ t('tools.admin.settings_modal.unit_limits.group_hint') }}</p>
+      <h3>{{ t('unitLimits.title') }}</h3>
+      <p v-if="!isPlanning" class="hint">{{ t('unitLimits.planning_only') }}</p>
 
-      <table class="limits-table">
-        <thead>
-          <tr>
-            <th class="type-column">{{ t('tools.admin.settings_modal.unit_limits.type_column') }}</th>
-            <th v-for="team in teams" :key="team.key">{{ team.label }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="unit in unitTypes" :key="unit.type">
-            <td class="type-column">{{ unit.label }}</td>
-            <td v-for="team in teams" :key="team.key">
-              <div class="limit-cell">
-                <input
-                  v-model.number="limits[team.key][unit.type]"
-                  type="number"
-                  min="0"
-                  :disabled="readonly"
-                  :class="{ overspent: isOverspent(team.key, unit.type) }"
-                  :placeholder="t('tools.admin.settings_modal.unit_limits.unlimited')"
-                />
-                <span class="used">{{ usedBy(team.key, unit.type) }}</span>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div v-if="!readonly" class="actions">
-        <button type="button" class="secondary-btn" @click="mirrorToOtherTeam(Team.RED)">
-          {{ t('tools.admin.settings_modal.unit_limits.mirror_red') }}
-        </button>
-        <button type="button" class="secondary-btn" @click="mirrorToOtherTeam(Team.BLUE)">
-          {{ t('tools.admin.settings_modal.unit_limits.mirror_blue') }}
-        </button>
-        <button type="button" class="secondary-btn" @click="clearTeam(Team.RED); clearTeam(Team.BLUE)">
-          {{ t('tools.admin.settings_modal.unit_limits.clear') }}
-        </button>
-      </div>
+      <UnitLimitsEditor
+        v-model="draft"
+        :unit-types="unitTypes"
+        :readonly="isLocked"
+        :used-by="usedBy"
+      />
 
       <button
-        v-if="!readonly"
+        v-if="!isLocked"
         type="button"
         class="save-button"
         :class="{ saved: isSaved }"
         @click="save"
       >
-        {{
-          isSaved
-            ? t('tools.admin.settings_modal.unit_limits.saved')
-            : t('tools.admin.settings_modal.unit_limits.save')
-        }}
+        {{ isSaved ? t('unitLimits.saved') : t('unitLimits.save') }}
       </button>
     </div>
   </section>
@@ -241,83 +133,6 @@ onBeforeUnmount(() => {
   margin: 0;
   color: #94a3b8;
   font-size: 12px;
-}
-
-.limits-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.limits-table th,
-.limits-table td {
-  padding: 5px 8px;
-  text-align: left;
-  border-bottom: 1px solid rgba(51, 65, 85, 0.6);
-}
-
-.limits-table th {
-  font-size: 12px;
-  font-weight: 600;
-  color: #cbd5e1;
-}
-
-.type-column {
-  color: #e2e8f0;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.limit-cell {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.limit-cell input {
-  box-sizing: border-box;
-  width: 90px;
-  border: 1px solid #334155;
-  border-radius: 8px;
-  padding: 6px 8px;
-  color: #f8fafc;
-  background: rgba(2, 6, 23, 0.78);
-  font-family: inherit;
-}
-
-.limit-cell input:focus {
-  outline: none;
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
-}
-
-.limit-cell input.overspent {
-  border-color: #dc2626;
-}
-
-.used {
-  color: #94a3b8;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.secondary-btn {
-  border: 1px solid #475569;
-  background: #0f172a;
-  color: #cbd5e1;
-  border-radius: 8px;
-  padding: 6px 10px;
-  cursor: pointer;
-}
-
-.secondary-btn:hover {
-  border-color: #64748b;
-  background: #1e293b;
 }
 
 .save-button {

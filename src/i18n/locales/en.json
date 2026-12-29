@@ -568,6 +568,7 @@
       "start_war_warning_confirm": "Start war with warning? Ready: {ready}/{total}, OFFLINE: {offline}.",
       "start_war_limit_error": "Cannot start war: unit limits exceeded. {details}",
       "start_war_limit_detail": "{team} {unit}: {used} placed, limit {limit}",
+      "start_war_points_detail": "{team}: {spent} of {points} points spent",
       "end_war": "End war",
       "clear_commands": "Clear commands",
       "copy_team_link": "Copy link team",
@@ -580,17 +581,6 @@
           "unit_limits": "Unit limits",
           "briefing": "Briefing",
           "mission": "Mission"
-        },
-        "unit_limits": {
-          "group_title": "Units each side may raise",
-          "group_hint": "The force allowance for the planning stage, checked on the board and on the server. Leave a field empty to allow any number of that type; set 0 to forbid it. The grey figure is how many are already placed.",
-          "type_column": "Unit",
-          "unlimited": "Any",
-          "mirror_red": "Copy red to blue",
-          "mirror_blue": "Copy blue to red",
-          "clear": "Clear all",
-          "save": "Save limits",
-          "saved": "Changes sent"
         },
         "room": {
           "rules_group": "Game rules",
@@ -757,6 +747,8 @@
   },
 
   "spawn": {
+    "points_left": "Points left",
+    "cost": "{cost} pts",
     "title": "Add unit",
     "team": "Team",
     "count": "Count",
@@ -829,7 +821,34 @@
     "serverErrorReload": "Server error, please reload the page."
   },
 
+  "unitLimits": {
+    "title": "Unit limit",
+    "mode_label": "Mode",
+    "mode": {
+      "static": "Static",
+      "shop": "Shop"
+    },
+    "hint": {
+      "static": "How many units of each type a side may raise during planning. Leave a field empty for no limit; 0 forbids the type.",
+      "shop": "During planning a side buys its units with points. The maximum caps how many of one type it may have: leave it empty to allow as many as the points buy; 0 forbids the type. The general costs no points and is held only to its limit."
+    },
+    "planning_only": "Limits can only be changed during the planning stage.",
+    "type_column": "Unit",
+    "cost_column": "Cost",
+    "cap_column": "Maximum: {team}",
+    "points": "Team points",
+    "unlimited": "Any",
+    "mirror_red": "Copy red to blue",
+    "mirror_blue": "Copy blue to red",
+    "clear": "Clear limits",
+    "save": "Save limits",
+    "saved": "Changes sent"
+  },
+
   "planningEntryModal": {
+    "shop": "Unit shop: {points} points",
+    "cost": "{cost} pts",
+    "cap": "max {cap}",
     "title": "Planning Stage",
     "team_info": "You are playing for team:",
     "unit_limits": "Unit limits",

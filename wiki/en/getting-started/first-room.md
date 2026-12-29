@@ -56,6 +56,13 @@ For `Custom map`:
 - **Shared room during planning** - appears only when personal player maps are on. During the planning stage, teammates share units, chat, and map marks. After the war starts, each personal board is isolated again.
 - **Ammo is not infinite** (`BETA`) - units have limited ammunition.
 
+### Unit limit
+
+Applies during the planning stage. The umpire can change it in the room settings until the war starts.
+
+- **Static** (default) - sets how many units of each type a team may place. An empty field means no limit, `0` forbids the type.
+- **Shop** - a team gets points and buys units with them. Each type has a cost and, optionally, a maximum per team. The general costs no points: only its limit ever applies.
+
 ## How to invite friends
 
 1. After entering a room, open the **Umpire** tab in the top-left.

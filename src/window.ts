@@ -3,11 +3,15 @@ import {world} from "@/engine";
 import type {ClientSettingKey} from "@/enums/clientSettingsKeys.ts";
 import type {PlayerInfo} from "@/enums/playerInfo.ts";
 import type {RoomMatchSchedule} from "@/game/matchSchedule.ts";
+import type {UnitLimitMode} from "@/game/unitLimits.ts";
 
 type RoomSettingsWindowState = Partial<Record<RoomSettingKey, any>> & {
   teamBriefing?: Record<string, string>
   perTeamSettings?: Record<string, Record<string, unknown>>
   teamUnitLimits?: Record<string, Record<string, number | null>>
+  unitLimitMode?: UnitLimitMode
+  teamUnitPoints?: Record<string, number>
+  unitCosts?: Record<string, number>
   activeZones?: unknown[]
 }
 

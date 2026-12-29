@@ -2,7 +2,7 @@
 import {useI18n} from 'vue-i18n'
 import {RoomGameStage} from "@/enums/roomStage.ts";
 import {Team} from "@/enums/teamKeys.ts";
-import { findTeamUnitLimitViolations } from "@/game/planningSpawns.ts";
+import { findTeamPointsViolations, findTeamUnitLimitViolations } from "@/game/planningSpawns.ts";
 import {computed, onMounted, onUnmounted, ref} from "vue";
 import ConnectionsList from '@/components/ConnectionsList.vue'
 import ChartTool from '@/components/tools/ChartTool.vue'
@@ -87,18 +87,21 @@ function startWar() {
     )
     if (!confirmed) return
   }
-  const violations = findTeamUnitLimitViolations()
+  const violations = [
+    ...findTeamUnitLimitViolations().map((item) => t('tools.admin.start_war_limit_detail', {
+      team: t(`team.${item.team}`),
+      unit: t(`unit.${item.unitType}`),
+      used: item.used,
+      limit: item.limit ?? 0,
+    })),
+    ...findTeamPointsViolations().map((item) => t('tools.admin.start_war_points_detail', {
+      team: t(`team.${item.team}`),
+      spent: item.spent,
+      points: item.points,
+    })),
+  ]
   if (violations.length) {
-    window.alert(t('tools.admin.start_war_limit_error', {
-      details: violations
-        .map((item) => t('tools.admin.start_war_limit_detail', {
-          team: t(`team.${item.team}`),
-          unit: t(`unit.${item.unitType}`),
-          used: item.used,
-          limit: item.limit ?? 0,
-        }))
-        .join('; '),
-    }))
+    window.alert(t('tools.admin.start_war_limit_error', { details: violations.join('; ') }))
     return
   }
   window.ROOM_WORLD.requestWarStart();

@@ -9,7 +9,13 @@ import HotkeyTag from '@/components/ui/HotkeyTag.vue'
 import {CLIENT_SETTING_KEYS} from "@/enums/clientSettingsKeys.ts";
 import type {unitstate} from "@/engine/units/types.ts";
 import { canWriteGameState, isAdminTeam, isRedOrBlueTeam } from "@/game/roomGuards.ts";
-import { getUnitCollisionRangePx, isPositionOccupiedByUnit } from "@/game/planningSpawns";
+import {
+  getTeamPointsBudget,
+  getUnitCollisionRangePx,
+  isPositionOccupiedByUnit,
+  type TeamPointsBudget,
+} from "@/game/planningSpawns";
+import { getUnitCost } from "@/game/unitLimits";
 
 const { t } = useI18n()
 
@@ -69,6 +75,20 @@ const TEAMS = computed(() => {
     { value: 'blue' as unitTeam, label: t('team.blue') },
   ]
 })
+
+/* ================= shop ================= */
+
+/** Null when nothing is being bought: no shop, planning over, or an opponent marker. */
+const budget = ref<TeamPointsBudget | null>(null)
+const pointsLeft = computed(() => budget.value ? budget.value.points - budget.value.spent : 0)
+
+function syncBudget() {
+  budget.value = isHypotheticalSpawn(selectedTeam.value)
+    ? null
+    : getTeamPointsBudget(selectedTeam.value)
+}
+
+watch(selectedTeam, syncBudget)
 
 /* ================= helpers ================= */
 
@@ -272,6 +292,8 @@ function onKeyDown(e: KeyboardEvent) {
 /* ================= lifecycle ================= */
 
 onMounted(() => {
+  syncBudget()
+  window.ROOM_WORLD.events.on('changed', syncBudget)
   window.INPUT.IGNORE_UNIT_INTERACTION = true
   window.addEventListener('pointerdown', onClick)
   window.addEventListener('keydown', onKeyDown)
@@ -281,6 +303,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  window.ROOM_WORLD.events.off('changed', syncBudget)
   window.INPUT.IGNORE_UNIT_INTERACTION = false
   window.removeEventListener('pointerdown', onClick)
   window.removeEventListener('keydown', onKeyDown)
@@ -308,6 +331,11 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <div v-if="budget" class="block points" :class="{ overspent: pointsLeft < 0 }">
+      <span>{{ t('spawn.points_left') }}</span>
+      <strong>{{ pointsLeft }} / {{ budget.points }}</strong>
+    </div>
+
     <!-- количество -->
     <div class="block">
       <label>{{ t('spawn.count') }}</label>
@@ -326,10 +354,16 @@ onBeforeUnmount(() => {
         <button
           v-for="(u, idx) in UNIT_TYPES"
           :key="u.type"
-          :class="{ active: selectedType === u.type }"
+          :class="{
+            active: selectedType === u.type,
+            unaffordable: budget && getUnitCost(u.type) > 0 && getUnitCost(u.type) > pointsLeft,
+          }"
           @click="selectedType = u.type"
         >
           {{ u.label }}
+          <span v-if="budget && getUnitCost(u.type) > 0" class="cost">
+            {{ t('spawn.cost', { cost: getUnitCost(u.type) }) }}
+          </span>
           <HotkeyTag v-if="idx < 9" :key-label="String(idx + 1)" />
         </button>
       </div>
@@ -421,6 +455,32 @@ select {
 
 .types button.active {
   background: var(--accent);
+}
+
+.types button.unaffordable {
+  opacity: 0.5;
+}
+
+.cost {
+  display: block;
+  font-size: 10px;
+  color: #cbd5e1;
+}
+
+.points {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.points strong {
+  color: #86efac;
+  font-variant-numeric: tabular-nums;
+}
+
+.points.overspent strong {
+  color: #fca5a5;
 }
 
 .hint {

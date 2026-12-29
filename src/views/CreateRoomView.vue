@@ -1,16 +1,21 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ROOM_SETTINGS, visibleRoomSettings } from '@/game/roomSettings'
 import api from '@/api/client'
 import { ROOM_SETTING_KEYS } from '@/enums/roomSettingsKeys.ts'
+import UnitLimitsEditor from '@/components/UnitLimitsEditor.vue'
+import type { ResourcePack } from '@/engine/assets/resourcepack'
+import { getSpawnUnitTypes, getUnitTypeDef } from '@/engine/resourcePack/units'
+import { createUnitLimitsDraft, toUnitLimitOptions } from '@/game/unitLimits'
 
 type SavedResourcePack = {
   id: number
   public_id: string
   public_url: string
   name: string
+  data?: ResourcePack
   is_public: boolean
   is_default: boolean
   is_editable: boolean
@@ -32,7 +37,7 @@ type GameMap = {
 
 const route = useRoute()
 const router = useRouter()
-const { t } = useI18n()
+const { t, te } = useI18n()
 
 const roomName = ref('')
 const isCreating = ref(false)
@@ -58,6 +63,20 @@ const settings = ref<RoomSettingsState>(
     ROOM_SETTINGS.map(s => [s.key, s.default])
   )
 )
+
+const unitLimitsDraft = ref(createUnitLimitsDraft())
+/** The pack whose units are being limited; null until a known one is chosen. */
+const selectedPack = shallowRef<ResourcePack | null>(null)
+const unitTypes = computed(() => {
+  const pack = selectedPack.value
+  if (!pack) return []
+  return getSpawnUnitTypes(pack).map((type) => ({
+    type: String(type),
+    label: te(`unit.${type}`)
+      ? t(`unit.${type}`)
+      : getUnitTypeDef(type, pack)?.title || String(type),
+  }))
+})
 
 const GAME_MAPS: GameMap[] = [
   {
@@ -177,7 +196,8 @@ async function createRoom() {
   }
 
   try {
-    await api.get(`/resource-pack/${encodeURIComponent(nextPublicId)}`)
+    const { data } = await api.get(`/resource-pack/${encodeURIComponent(nextPublicId)}`)
+    selectedPack.value = data as ResourcePack
   } catch (error) {
     console.error('RESOURCE PACK EXISTS CHECK ERROR:', error)
     templateError.value = t('createRoom.customize.errors.publicIdNotFound')
@@ -192,7 +212,10 @@ async function createRoom() {
   }
   const payload = {
     name: roomName.value.trim(),
-    options: nextSettings,
+    options: {
+      ...nextSettings,
+      ...toUnitLimitOptions(unitLimitsDraft.value, unitTypes.value.map(({ type }) => type)),
+    },
     time: gameDate.value,
     resource_pack_public_id: nextPublicId,
   }
@@ -216,6 +239,28 @@ async function createRoom() {
 
 watch(selectedMapId, applyMapSettings)
 watch(selectedTemplateId, applySelectedTemplate)
+
+// A pack from the list arrives with its data; one typed in by id is fetched
+// once the typing pauses, because its units decide which limits can be set.
+watch(selectedTemplatePublicId, (publicId, _previous, onCleanup) => {
+  const known = savedTemplates.value.find((template) => template.public_id === publicId)?.data
+  selectedPack.value = known ?? null
+  if (known || !publicId) return
+
+  let isStale = false
+  const timeout = setTimeout(async () => {
+    try {
+      const { data } = await api.get(`/resource-pack/${encodeURIComponent(publicId)}`)
+      if (!isStale) selectedPack.value = data as ResourcePack
+    } catch {
+      // An unknown id is reported when the room is created.
+    }
+  }, 400)
+  onCleanup(() => {
+    isStale = true
+    clearTimeout(timeout)
+  })
+})
 
 onMounted(async () => {
   applyMapSettings()
@@ -417,6 +462,11 @@ onMounted(async () => {
                 />
               </div>
             </div>
+          </div>
+
+          <div v-if="unitTypes.length" class="map-selector">
+            <h3>{{ t('unitLimits.title') }}</h3>
+            <UnitLimitsEditor v-model="unitLimitsDraft" :unit-types="unitTypes" />
           </div>
 
           <div

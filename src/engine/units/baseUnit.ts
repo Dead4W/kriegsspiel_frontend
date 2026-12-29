@@ -148,6 +148,8 @@ export abstract class BaseUnit {
 
   protected remoteMoveFrames: MoveFrame[] = []
   protected remoteMoveFrameStart = 0;
+  /** Юнита тащит другой игрок: позицию ведёт world.drags */
+  isRemotelyDragged = false
 
   protected commands: commandstate[] = []
 
@@ -695,6 +697,10 @@ export abstract class BaseUnit {
   /** Юнит повернули, пока он ещё едет: старые кадры не должны вернуть прежний угол. */
   setPendingRemoteAngle(angle: number) {
     for (const frame of this.remoteMoveFrames) frame.angle = angle
+  }
+
+  dropRemoteMoveFrames() {
+    this.remoteMoveFrames = []
   }
 
   hasPendingRemoteFrames(): boolean {

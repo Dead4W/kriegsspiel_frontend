@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed} from 'vue'
 import {useI18n} from 'vue-i18n'
+import {getPlayerColor} from '@/game/playerColor.ts'
 import {Team} from '@/enums/teamKeys.ts'
 import {RoomGameStage} from "@/enums/roomStage.ts";
 import type {ConnectionInfo} from '@/engine/types/connectionTypes.ts'
@@ -111,7 +112,10 @@ const displayedConnections = computed<DisplayConnection[]>(() => {
         :class="getConnectionTeamClass(connection.team)"
       >
         <div class="connection-main">
-          <span class="connection-user">{{ connection.user ?? `#${connection.id}` }}</span>
+          <span
+            class="connection-user"
+            :style="connection.user ? { color: getPlayerColor(connection.user) } : undefined"
+          >{{ connection.user ?? `#${connection.id}` }}</span>
           <span
             v-if="connection.offline"
             class="connection-status-offline"

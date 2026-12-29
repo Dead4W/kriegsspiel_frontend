@@ -150,7 +150,9 @@ export function bindUnitInteraction(
 
       for (const u of selected) {
         const origin = dragOrigin.get(u.id)!
+        const from = u.pos
         u.move({ x: origin.x + dx, y: origin.y + dy })
+        if (u.pos !== from) w.drags.record(u, from)
       }
 
       w.events.emit('changed', { reason: 'drag' })
@@ -257,6 +259,7 @@ export function bindUnitInteraction(
         }
       }
 
+      w.selections.setFrame(startWorld, currentWorld)
       w.overlay.set('selection', [
         {
           type: 'rect',
@@ -598,6 +601,8 @@ export function bindUnitInteraction(
      mode = 'idle'
 
      w.overlay.clear('selection')
+     w.selections.endFrame()
+     w.drags.release()
      if (pointerId != null) {
        releasePointer(canvas, pointerId)
      }

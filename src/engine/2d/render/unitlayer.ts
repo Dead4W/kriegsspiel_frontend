@@ -3,6 +3,7 @@ import {unitType, type vec2} from "@/engine";
 import {getTeamColor} from '@/engine/2d/render/util.ts'
 import {CLIENT_SETTING_KEYS} from '@/enums/clientSettingsKeys'
 import {translate} from '@/i18n'
+import {getPlayerColor, OWN_PLAYER_COLOR} from '@/game/playerColor.ts'
 import {
   drawUnitVision,
   getUnitRenderDetailMinZoom,
@@ -103,6 +104,9 @@ export class unitlayer {
     return this.unitScale / metersPerPixel * 2
   }
 
+  /** Цвета игроков, которые выделили юнита; пересчитывается каждый кадр */
+  private remoteSelectionColors = new Map<string, string[]>()
+
   // =============================
   // PUBLIC DRAW ENTRY
   // =============================
@@ -134,6 +138,15 @@ export class unitlayer {
           ctx.restore()
           ctx.closePath()
         })
+      }
+    }
+
+    this.remoteSelectionColors.clear()
+    for (const { name, unitIds } of w.selections.list()) {
+      for (const id of unitIds) {
+        const colors = this.remoteSelectionColors.get(id)
+        if (colors) colors.push(getPlayerColor(name))
+        else this.remoteSelectionColors.set(id, [getPlayerColor(name)])
       }
     }
 
@@ -218,7 +231,15 @@ export class unitlayer {
         ctx.restore()
         ctx.closePath()
       })
-      if (unit.isSelected() && !unit.isFutureSelected()) {
+      const isSelectedHere = unit.isSelected() && !unit.isFutureSelected()
+      // Обводки не перекрываются: каждая следующая снаружи предыдущей.
+      this.remoteSelectionColors.get(unit.id)?.forEach((color, index) => {
+        ctx.save()
+        this.drawSelection(ctx, cam, unit, p, wUnit, hUnit, unit.angle, color, index + (isSelectedHere ? 1 : 0))
+        ctx.restore()
+        ctx.closePath()
+      })
+      if (isSelectedHere) {
         debugPerformance('drawSelection', () => {
           ctx.save()
           this.drawSelection(ctx, cam, unit, p, wUnit, hUnit, unit.angle)
@@ -756,14 +777,14 @@ export class unitlayer {
     p: { x: number; y: number },
     w: number,
     h: number,
-    angle: number
+    angle: number,
+    color: string = OWN_PLAYER_COLOR,
+    ring = 0
   ) {
-    if (!unit.isSelected()) return
-
     const uiScale = this.getUiScale()
-    const pad = 2 * cam.zoom * uiScale
+    const pad = (2 + ring * 3) * cam.zoom * uiScale
 
-    ctx.strokeStyle = '#4ade80'
+    ctx.strokeStyle = color
     ctx.lineWidth = 3 * cam.zoom * uiScale
     ctx.setLineDash([])
     ctx.lineDashOffset = 0

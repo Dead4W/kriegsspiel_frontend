@@ -109,8 +109,8 @@ export class unitregistry {
     if (!synced) return true
     if (synced.rest !== current.rest) return true
     // While remote frames are playing the unit moves on its own, the final
-    // transform is accepted in syncRemoteMoveFrames().
-    if (unit.hasPendingRemoteFrames()) return false
+    // transform is accepted in syncRemoteMoveFrames() or world.drags.
+    if (unit.hasPendingRemoteFrames() || unit.isRemotelyDragged) return false
     return synced.angle !== current.angle
       || synced.pos.x !== current.pos.x
       || synced.pos.y !== current.pos.y
@@ -207,7 +207,7 @@ export class unitregistry {
   }
 
   /** Keeps unsent changes of the other fields, unlike markSynced(). */
-  private markTransformSynced(unit: BaseUnit) {
+  markTransformSynced(unit: BaseUnit) {
     const synced = this.syncedStates.get(unit.id)
     if (!synced) return
     synced.pos = { ...unit.pos }

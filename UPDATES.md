@@ -1,5 +1,7 @@
 [2026-12-29]
 - Cursor, paint and ruler reach other players faster; paint undo removes the whole last stroke
+- Units - units dragged by another player move together with their cursor
+- Selection - the selection frame and selected units of other players are shown like their cursor; each player has their own color for the name, frame and selection, green is always you
 - Umpire - sees players' paint and rulers, live and after reconnecting
 - Planning - the umpire's cursor, paint and ruler are shown to a side while they are inside its spawn zone; the server cuts everything outside it
 - Units - a unit moved by another player keeps the angle its owner gave it, and turning a unit while planning is synced between players and the umpire

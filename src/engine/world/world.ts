@@ -6,6 +6,8 @@ import {unitregistry} from './unitregistry'
 import {type OverlayChannel, overlaystate} from "@/engine/world/overlay.ts";
 import {paintstate} from "@/engine/world/paint.ts";
 import {rulerstate} from "@/engine/world/ruler.ts";
+import {selectionstate} from "@/engine/world/selection.ts";
+import {unitdragstate} from "@/engine/world/unitdrag.ts";
 import type {OverlayItem} from "@/engine/types/overlayTypes.ts";
 import type {PaintStroke} from "@/engine/types/paintTypes.ts";
 import type {mapmeta, vec2} from "@/engine/types.ts";
@@ -227,6 +229,10 @@ export class world {
 
   rulers = new rulerstate(this.playback)
 
+  selections = new selectionstate(this.playback)
+
+  drags = new unitdragstate(this.playback)
+
   messages = new messageregistry()
 
   cursor = new cursorregistry(this.playback)
@@ -297,6 +303,12 @@ export class world {
    */
   syncCameraBounds() {
     this.camera.setBounds(getActiveZoneCameraBounds(this.stage))
+  }
+
+  /** Продвигает юнитов, которых двигают другие клиенты; вызывается каждый кадр. */
+  syncRemoteUnits(now = performance.now()) {
+    this.units.syncRemoteMoveFrames(now)
+    this.drags.sync(this.units, now)
   }
 
   setOverlay(channel: OverlayChannel, items: OverlayItem[]) {
@@ -915,6 +927,8 @@ export class world {
     this.directViewObjects.value = []
     this.overlay.clearAll()
     this.rulers.clear()
+    this.selections.clear()
+    this.drags.clear()
     this.events.emit('changed', { reason: 'overlay' })
     // this.messages = new messageregistry()
     this.cursor = new cursorregistry(this.playback)

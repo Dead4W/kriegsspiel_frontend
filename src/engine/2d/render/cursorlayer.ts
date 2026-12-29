@@ -5,6 +5,7 @@ import { drawRoundRect } from '@/engine/2d/render/util'
 import {Team} from "@/enums/teamKeys.ts";
 import {ROOM_SETTING_KEYS} from "@/enums/roomSettingsKeys.ts";
 import {translate} from '@/i18n'
+import {getPlayerColor} from '@/game/playerColor.ts'
 
 const FADE_DELAY = 20_000
 const FADE_DURATION = 10_000
@@ -52,9 +53,9 @@ export class cursorlayer {
       }
 
       if (window.PLAYER.team === Team.ADMIN) {
-        this.drawCursor(ctx, cam, cursor.pos, `${this.teamTitles[cursor.team]} - ${cursor.name}`, alpha)
+        this.drawCursor(ctx, cam, cursor.pos, `${this.teamTitles[cursor.team]} - ${cursor.name}`, getPlayerColor(cursor.name), alpha)
       } else {
-        this.drawCursor(ctx, cam, cursor.pos, cursor.name, alpha)
+        this.drawCursor(ctx, cam, cursor.pos, cursor.name, getPlayerColor(cursor.name), alpha)
       }
     }
 
@@ -89,6 +90,7 @@ export class cursorlayer {
     cam: any,
     pos: vec2,
     name: string,
+    color: string,
     alpha: number
   ) {
     const p = cam.worldToScreen(pos)
@@ -136,7 +138,7 @@ export class cursorlayer {
     ctx.fill()
 
     // текст
-    ctx.fillStyle = 'white'
+    ctx.fillStyle = color
     ctx.fillText(name, p.x, bgY + bgHeight / 2)
 
     ctx.restore()

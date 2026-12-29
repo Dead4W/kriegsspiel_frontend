@@ -10,6 +10,8 @@ import type {unsub} from "@/engine/events.ts";
 import type {BattleLogEntry} from "@/engine/types/logType.ts";
 import type {PaintStroke} from "@/engine/types/paintTypes.ts";
 import type {RulerPacket} from "@/engine/types/rulerTypes.ts";
+import type {UnitDragPacket} from "@/engine/types/unitDragTypes.ts";
+import type {SelectionPacket} from "@/engine/types/selectionTypes.ts";
 import type {Weather} from "@/engine/resourcePack/weather.ts";
 import type {ConnectionInfo} from "@/engine/types/connectionTypes.ts";
 import type {DirectViewObjectState} from "@/engine/types/directViewObjects.ts";
@@ -21,7 +23,7 @@ import {
 } from "@/engine/world/paintPlayback.ts";
 import { canWriteGameState } from "@/game/roomGuards.ts";
 import { applyRoomMatchSchedule, markWarStarted } from "@/game/matchSchedule.ts";
-import { prepareIncomingUnitUpdate } from "@/engine/world/remoteUnitIngest.ts";
+import { prepareIncomingUnitUpdate, shouldInterpolateRemoteUnitMoves } from "@/engine/world/remoteUnitIngest.ts";
 
 export type DirectViewUnitPacket = {
   unit: unitstate
@@ -42,6 +44,8 @@ export type OutMessage =
   | { type: 'paint_add'; data: PaintStroke }
   | { type: 'paint_undo'; data: { id: string } }
   | { type: 'ruler'; data: RulerPacket }
+  | { type: 'selection'; data: SelectionPacket }
+  | { type: 'unit_drag'; data: UnitDragPacket }
   | { type: 'chat'; data: ChatMessage; meta?: {ignore?: boolean} }
   | { type: 'chat_edit'; data: { id: uuid; text: string } }
   | {
@@ -100,6 +104,8 @@ const DEMO_BLOCKED_INCOMING_TYPES = new Set<OutMessage['type']>([
   'paint_add',
   'paint_undo',
   'ruler',
+  'selection',
+  'unit_drag',
   'cursor',
   'skip_time',
   'set_stage',
@@ -411,7 +417,7 @@ export class GameSocket {
     )
   }
 
-  /** Курсор, рисование и линейка, накопленные с прошлой отправки */
+  /** Курсор, рисование, линейка, выделение и перетаскивание, накопленные с прошлой отправки */
   private takeLiveMessages(): OutMessage[] {
     const dirtyPaintStrokes = this.world.paint.getDirty()
     // Курсор и линейка пишутся на одной шкале времени и проигрываются синхронно.
@@ -432,6 +438,13 @@ export class GameSocket {
       for (const ruler of this.world.rulers.takeOutgoing(batchStart, cursor?.frames ?? [], now)) {
         messages.push({ type: 'ruler', data: { ...ruler, timeline } })
       }
+    }
+    const drags = this.world.drags.takeOutgoing(batchStart, now)
+    if (drags.length) messages.push({ type: 'unit_drag', data: { units: drags, timeline } })
+    const selected = this.world.units.list().filter((unit) => unit.isSelected())
+    const selection = this.world.selections.takeOutgoing(selected, batchStart, cursor?.frames ?? [], now)
+    if (selection) {
+      messages.push({ type: 'selection', data: { ...selection, name: window.PLAYER.name, timeline } })
     }
     if (cursor) {
       messages.push({
@@ -618,9 +631,11 @@ export class GameSocket {
 
         if (m.type === 'unit') {
           const existing = this.world.units.get(m.data.id)
+          // Путь этого перемещения уже показан вместе с курсором.
+          const isDragged = this.world.drags.confirm(m.data.id, m.data.pos)
           const { state, queueFrames } = prepareIncomingUnitUpdate(
-            m.data,
-            m.frames,
+            isDragged && existing ? { ...m.data, pos: existing.pos } : m.data,
+            isDragged ? undefined : m.frames,
             existing?.pos,
           )
 
@@ -851,14 +866,22 @@ export class GameSocket {
           this.world.removePaintStrokeById(m.data.id)
         } else if (m.type === 'ruler') {
           this.world.rulers.applyRemote(m.data)
+        } else if (m.type === 'selection') {
+          this.world.selections.applyRemote(m.data)
+        } else if (m.type === 'unit_drag') {
+          // Без отрисовки двигать юнита по кадрам некому, хватит обычных пакетов.
+          if (shouldInterpolateRemoteUnitMoves()) {
+            this.world.drags.applyRemote(m.data, this.world.units)
+          }
         } else if (m.type === 'skip_time_success') {
           this.world.events.emit('changed', {reason: 'skip_time_success'})
         }
       }
 
-      // Курсор и линейку рендерер читает каждый кадр, а интерфейс от них не
+      // Курсор, линейку и выделение рендерер читает каждый кадр, а интерфейс от них не
       // зависит: незачем пересчитывать чат и панели на каждый такой пакет.
-      const isPointerOnly = msg.messages.every((m) => m.type === 'cursor' || m.type === 'ruler')
+      const isPointerOnly = msg.messages.every((m) =>
+        m.type === 'cursor' || m.type === 'ruler' || m.type === 'selection' || m.type === 'unit_drag')
       if (this.isInitialStateSync || !isPointerOnly) {
         this.world.events.emit('changed', { reason: 'ws' })
       }

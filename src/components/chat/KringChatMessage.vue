@@ -3,6 +3,7 @@ import {computed, ref} from 'vue'
 import {useI18n} from 'vue-i18n'
 import {marked} from 'marked'
 import DOMPurify from 'dompurify'
+import {getPlayerColor} from '@/game/playerColor.ts'
 import IdenticonAvatar from "@/components/ui/IdenticonAvatar.vue";
 import {type ChatMessage} from "@/engine/types/chatMessage.ts";
 import {BaseUnit} from "@/engine/units/baseUnit.ts";
@@ -247,7 +248,7 @@ const canShowOrders = computed(() => {
               <IdenticonAvatar :value="message.author" :size="28" />
             </span>
           </div>
-          <span class="author" :title="message.author">{{ message.author }}</span>
+          <span class="author" :title="message.author" :style="{ color: getPlayerColor(message.author) }">{{ message.author }}</span>
         </div>
 
         <div class="meta-right">

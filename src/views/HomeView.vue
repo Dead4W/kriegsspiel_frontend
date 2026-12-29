@@ -5,6 +5,9 @@ import { useI18n } from 'vue-i18n'
 import { useHead } from '@unhead/vue'
 import axios from 'axios'
 import api from '@/api/client'
+import HomeGarland from '@/components/home/HomeGarland.vue'
+import HomeSnow from '@/components/home/HomeSnow.vue'
+import { isNewYearSeason } from '@/components/home/newYearSeason'
 
 const route = useRoute()
 const router = useRouter()
@@ -39,6 +42,10 @@ const BATTLE_VIDEO_MEDIA = '(min-width: 1024px) and (prefers-reduced-motion: no-
 const showBattleVideo = window.matchMedia(BATTLE_VIDEO_MEDIA).matches
   && !(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
 const isBattleVideoPlaying = ref(false)
+
+const home = ref<HTMLElement | null>(null)
+const isNewYear = isNewYearSeason()
+const showSnow = isNewYear && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 function parseUpdatesMarkdown(text: string): { date: string; items: string[] }[] {
   const result: { date: string; items: string[] }[] = []
@@ -335,7 +342,7 @@ function acceptCookies() {
 </script>
 
 <template>
-  <section class="home">
+  <section ref="home" class="home">
     <div
       v-if="showBattleVideo"
       class="battle-bg"
@@ -355,8 +362,9 @@ function acceptCookies() {
     </div>
 
     <!-- основной экран -->
-    <div class="card">
-      <h1>{{ t('title') }}</h1>
+    <div class="card" data-snow="card">
+      <HomeGarland v-if="isNewYear" />
+      <h1 data-snow="text">{{ t('title') }}</h1>
       <p class="subtitle">
         <span>
           {{ t('subtitle') }}
@@ -371,12 +379,14 @@ function acceptCookies() {
       <!-- переключатель языка -->
       <div class="lang">
         <button
+          data-snow="button"
           :class="{ active: route.params.locale === 'ru' }"
           @click="setLang('ru')"
         >
           RU
         </button>
         <button
+          data-snow="button"
           :class="{ active: route.params.locale === 'en' }"
           @click="setLang('en')"
         >
@@ -403,6 +413,7 @@ function acceptCookies() {
           </p>
           <button
             class="bot"
+            data-snow="button"
             @click="playWithBot"
             :disabled="!user || isCreatingBot || workersAvailable === false"
             :title="workersAvailable === false ? t('botRoom.unavailable') : undefined"
@@ -413,6 +424,7 @@ function acceptCookies() {
 
         <button
           class="primary"
+          data-snow="button"
           @click="createRoom"
           :disabled="!user || isCreatingBot"
         >
@@ -421,6 +433,7 @@ function acceptCookies() {
 
         <router-link
           class="wiki-cta"
+          data-snow="button"
           :to="{ name: 'wiki', params: { locale: route.params.locale } }"
         >
           {{ t('wiki') }}
@@ -470,6 +483,8 @@ function acceptCookies() {
         </router-link>
       </div>
     </div>
+
+    <HomeSnow v-if="showSnow" :root="home" />
 
     <!-- модалка авторизации (только после принятия cookies) -->
     <div v-if="showAuth && hasAcceptedCookies" class="modal">

@@ -10,7 +10,7 @@ Each state is an object with:
 
 - **`id`** (string, required): environment state identifier (e.g. `"in_forest"`).
 - **`title`** (string, optional): display title. If provided, may be merged into i18n as `env.<id>`.
-- **`icon`** (string, optional): icon shown in UI (emoji or short string).
+- **`icon`** (string, optional): icon shown in UI: an image URL (`.svg`, `.png`, ...; relative URLs are resolved against the resource pack) or an emoji / short string.
 - **`isRoute`** (boolean, optional): whether it is considered a “route” state (used by route UI).
 - **`params`** (object, optional): free-form parameters used by rules/UI.
 - **`multipliers`** (object, optional): stat multipliers for all unit types.
@@ -54,7 +54,7 @@ Other keys may exist for UI/experiments; unknown keys are ignored by engine logi
       {
         "id": "in_forest",
         "title": "Forest",
-        "icon": "🌲",
+        "icon": "/assets/icons/env/forest.svg",
         "isRoute": true,
         "multipliers": { "takeDamageMod": 0.5, "speed": 0.5 },
         "byTypes": { "artillery": { "speed": 0.25 } }
@@ -62,7 +62,7 @@ Other keys may exist for UI/experiments; unknown keys are ignored by engine logi
       {
         "id": "in_house",
         "title": "House",
-        "icon": "🏢",
+        "icon": "/assets/icons/env/house.svg",
         "params": { "moraleCheckMod": 2 },
         "multipliers": { "takeDamageMod": 0.25 }
       }

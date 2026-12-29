@@ -10,6 +10,7 @@ import {MoveCommand} from "@/engine/units/commands/moveCommand.ts";
 import type {vec2} from "@/engine";
 import {computeInaccuracyRadius} from "@/engine/units/modifiers/UnitInaccuracyModifier.ts";
 import SortableList from "@/components/ui/SortableList.vue";
+import GameIcon from "@/components/ui/GameIcon.vue";
 import { getEnvironmentIcon } from "@/engine/resourcePack/environment.ts";
 import { canWriteGameState } from "@/game/roomGuards.ts";
 
@@ -201,7 +202,7 @@ function moveGroupText(cmds: MoveCommand[], indices: number[]) {
     const idx = indices[j]!
     const dist = fmtMeters(moveDistanceMetersFor(cmd, idx) ?? 0)
     const mod = moveModifier(cmd)
-    parts.push(mod ? `${dist} ${envIcon(mod)}` : dist)
+    parts.push(mod ? `${dist} (${t(`env.${mod}`)})` : dist)
   }
   return parts.join(' → ')
 }
@@ -420,7 +421,7 @@ onUnmounted(() => {
               class="modifier-icon"
               :title="t(`env.${moveModifier(item.cmd)}`)"
             >
-              {{ envIcon(moveModifier(item.cmd)!) }}
+              <GameIcon :icon="envIcon(moveModifier(item.cmd)!)" />
             </span>
           </template>
         </div>

@@ -10,6 +10,7 @@ import { CLIENT_SETTING_KEYS } from "@/enums/clientSettingsKeys";
 import type { UnitAbilityType } from "@/engine/units/modifiers/UnitAbilityModifiers";
 import { hasAbilityInaccuracyRadius } from "@/engine/resourcePack/abilities";
 import RadialMenu, { type RadialMenuItem } from "@/components/ui/RadialMenu.vue";
+import GameIcon from "@/components/ui/GameIcon.vue";
 import HotkeyTag from "@/components/ui/HotkeyTag.vue";
 import {
   getEnvironmentIcon,
@@ -518,7 +519,7 @@ defineExpose({
       >
         <div v-for="(t, i) in targets" :key="i">
           {{ i + 1 }}: {{ fmtMeters(routeDistancesMeters[i] ?? 0) }}
-          <span v-if="t.modifier">{{ envIcon(t.modifier) }}</span>
+          <GameIcon v-if="t.modifier" :icon="envIcon(t.modifier)" />
         </div>
       </div>
 

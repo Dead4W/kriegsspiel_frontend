@@ -10,7 +10,7 @@ Each formation is an object with:
 
 - **`id`** (string, required): formation identifier (e.g. `"column"`).
 - **`title`** (string, optional): display title. If provided, may be merged into i18n as `formation.<id>`.
-- **`icon`** (string, optional): icon shown in UI (emoji or short string).
+- **`icon`** (string, optional): icon shown in UI: an image URL (`.svg`, `.png`, ...; relative URLs are resolved against the resource pack) or an emoji / short string.
 - **`multipliers`** (object, optional): stat multipliers applied while the formation is active.
 
 ## `multipliers`
@@ -32,7 +32,7 @@ Values must be numeric; non-numeric values are ignored.
   "formations": {
     "types": [
       { "id": "default", "title": "Default", "multipliers": {} },
-      { "id": "column", "title": "Column", "icon": "C", "multipliers": { "takeDamageMod": 16.0 } }
+      { "id": "column", "title": "Column", "icon": "/assets/icons/formation/column.svg", "multipliers": { "takeDamageMod": 16.0 } }
     ]
   }
 }

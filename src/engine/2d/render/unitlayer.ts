@@ -9,11 +9,19 @@ import {
 } from "@/engine/2d/render/unitlayer/visionlayer.ts";
 import {getUnitTexture} from "@/engine/assets/textures.ts";
 import {
+  AUTO_ATTACK_ICON,
+  DIRECT_VIEW_CHAIN_ICON,
+  DIRECT_VIEW_ICON,
+  RETREAT_ICON,
+  SUPPRESSION_ICON,
+} from "@/engine/assets/icons.ts";
+import {drawIconRow, layoutIconRow} from "@/engine/2d/render/unitlayer/iconRow.ts";
+import {
   AttackEffects,
   type AttackEffectsFrame,
 } from "@/engine/2d/render/unitlayer/attackEffects.ts";
 import {damageToIntensity, estimateAttackDamage} from "@/engine/units/attackIntensity.ts";
-import {isSuppressionShown, SUPPRESSION_ICON} from "@/engine/units/suppression.ts";
+import {isSuppressionShown} from "@/engine/units/suppression.ts";
 import {UnitCommandTypes} from "@/engine/units/enums/UnitCommandTypes.ts";
 import type {BaseUnit} from "@/engine/units/baseUnit.ts";
 import type {MoveCommandState} from "@/engine/units/commands/moveCommand.ts";
@@ -620,15 +628,15 @@ export class unitlayer {
     }
 
     if (unit.autoAttack) {
-      icons.push('⚔')
+      icons.push(AUTO_ATTACK_ICON)
     }
 
     if (unit.directView) {
-      icons.push(unit.isDirectChain ? '◐' : '👁️')
+      icons.push(unit.isDirectChain ? DIRECT_VIEW_CHAIN_ICON : DIRECT_VIEW_ICON)
     }
 
     if (unit.isRetreat) {
-      icons.push('🏳️')
+      icons.push(RETREAT_ICON)
     }
 
     if (isSuppressionShown(unit)) {
@@ -648,14 +656,9 @@ export class unitlayer {
 
     if (!icons.length) return
 
-    const text = icons.join(' ')
     const uiScale = this.getUiScale()
-    ctx.font = `${14 * cam.zoom * uiScale}px system-ui`
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-
-    const metrics = ctx.measureText(text)
-    const bgW = metrics.width + 12 * cam.zoom * uiScale
+    const row = layoutIconRow(ctx, icons, 14 * cam.zoom * uiScale)
+    const bgW = row.width + 12 * cam.zoom * uiScale
     const bgH = 20 * cam.zoom * uiScale
     const y = p.y - h / 2 - bgH - 25 * cam.zoom * uiScale
 
@@ -667,8 +670,7 @@ export class unitlayer {
       bgH
     )
 
-    ctx.fillStyle = 'white'
-    ctx.fillText(text, p.x, y + bgH / 2)
+    drawIconRow(ctx, row, p.x, y + bgH / 2)
   }
 
   private drawHpLost(

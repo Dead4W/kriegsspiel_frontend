@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, watch } from 'vue'
+import GameIcon from '@/components/ui/GameIcon.vue'
 
 export type RadialMenuItem<T = string> = {
   id: T
@@ -120,7 +121,7 @@ onBeforeUnmount(() => {
         :aria-label="centerItem.ariaLabel ?? centerItem.label ?? String(centerItem.id)"
         @pointerdown="(ev) => onItemPointerDown(centerItem!, ev)"
       >
-        <span v-if="centerItem.icon" class="icon">{{ centerItem.icon }}</span>
+        <span v-if="centerItem.icon" class="icon"><GameIcon :icon="centerItem.icon" /></span>
         <span v-if="showLabels && centerItem.label" class="label">{{ centerItem.label }}</span>
       </button>
 
@@ -137,7 +138,7 @@ onBeforeUnmount(() => {
         :aria-label="item.ariaLabel ?? item.label ?? String(item.id)"
         @pointerdown="(ev) => onItemPointerDown(item, ev)"
       >
-        <span v-if="item.icon" class="icon">{{ item.icon }}</span>
+        <span v-if="item.icon" class="icon"><GameIcon :icon="item.icon" /></span>
         <span v-if="showLabels && item.label" class="label">{{ item.label }}</span>
       </button>
     </div>

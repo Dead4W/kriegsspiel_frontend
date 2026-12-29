@@ -8,6 +8,8 @@ import {
   type EnvironmentStateId,
 } from "@/engine/resourcePack/environment";
 import { useI18n } from 'vue-i18n'
+import GameIcon from '@/components/ui/GameIcon.vue'
+import { TERRAIN_ICON } from '@/engine/assets/icons'
 
 const { t } = useI18n()
 
@@ -75,7 +77,7 @@ function clearEnvStates() {
     class="env-panel"
   >
     <div class="env-title">
-      🌿 {{ t('tools.environment_editor') }}
+      <GameIcon :icon="TERRAIN_ICON" /> {{ t('tools.environment_editor') }}
     </div>
 
     <div class="env-buttons">
@@ -87,7 +89,7 @@ function clearEnvStates() {
         @click="toggleState(state)"
       >
         <span class="env-btn-icon" v-if="envIcon(state)">
-          {{ envIcon(state) }}
+          <GameIcon :icon="envIcon(state)" />
         </span>
 
         <span class="env-btn-label">

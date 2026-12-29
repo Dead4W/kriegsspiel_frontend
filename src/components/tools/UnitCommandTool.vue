@@ -13,6 +13,13 @@ import CommandChangeFormation from "@/components/tools/commands/CommandChangeFor
 import CommandWait from "@/components/tools/commands/CommandWait.vue";
 import CommandRetreat from "@/components/tools/commands/CommandRetreat.vue";
 import { onUnitCommandRequest, type UnitCommandRequest } from '@/engine/2d/input'
+import GameIcon from '@/components/ui/GameIcon.vue'
+import {
+  ATTACK_ICON,
+  AUTO_ATTACK_ICON,
+  DEFAULT_FORMATION_ICON,
+  RETREAT_ICON,
+} from '@/engine/assets/icons'
 import HotkeyTag from '@/components/ui/HotkeyTag.vue'
 import { isAdminTeam } from "@/game/roomGuards.ts";
 import { canPlayerUseDirectViewOrder, getUnitsEligibleForDirectViewOrder } from "@/engine/units/directViewOrderRules.ts";
@@ -344,7 +351,7 @@ onUnmounted(() => {
             'is-mixed': autoAttackInfo.mixed,
           }"
         >
-          <span class="icon">⚔</span>
+          <span class="icon"><GameIcon :icon="AUTO_ATTACK_ICON" /></span>
           <span class="label">
             {{ t('tools.command.autoAttack') }}<br>
             <template v-if="autoAttackInfo.mixed">{{ t('tools.command.autoAttack_state_mixed') }}</template>
@@ -362,7 +369,7 @@ onUnmounted(() => {
           :disabled="isCommandDisabled(UnitCommandTypes.Attack)"
           :title="hotkeyTitle(UnitCommandTypes.Attack)"
         >
-          <span class="icon">⚔</span>
+          <span class="icon"><GameIcon :icon="ATTACK_ICON" /></span>
           <span class="label">{{ t('tools.command.command') }}<br>{{ t('tools.command.attack') }}</span>
           <HotkeyTag key-label="2" />
         </button>
@@ -385,7 +392,7 @@ onUnmounted(() => {
         :disabled="isCommandDisabled(UnitCommandTypes.ChangeFormation)"
         :title="hotkeyTitle(UnitCommandTypes.ChangeFormation)"
       >
-        <span class="icon icon-formation">■■■</span>
+        <span class="icon"><GameIcon :icon="DEFAULT_FORMATION_ICON" /></span>
         <span class="label">{{ t('tools.command.formation') }}</span>
         <HotkeyTag key-label="3" />
       </button>
@@ -422,7 +429,7 @@ onUnmounted(() => {
         :disabled="isCommandDisabled(UnitCommandTypes.Retreat)"
         :title="hotkeyTitle(UnitCommandTypes.Retreat)"
       >
-        <span class="icon">🏳️</span>
+        <span class="icon"><GameIcon :icon="RETREAT_ICON" /></span>
         <span class="label">{{ t('tools.command.command') }}<br>{{ t('tools.command.retreat') }}</span>
         <HotkeyTag key-label="5" />
       </button>

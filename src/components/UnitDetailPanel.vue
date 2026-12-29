@@ -8,7 +8,11 @@ import {clamp} from "@/engine/math.ts";
 import {CLIENT_SETTING_KEYS} from "@/enums/clientSettingsKeys.ts";
 import { canWriteGameState, isAdminOrSpectatorTeam, isAdminTeam, isFatigueEnabled } from "@/game/roomGuards.ts";
 import { getFatigueConfig } from '@/engine/resourcePack/fatigue'
-import { isSuppressionShown, SUPPRESSION_ICON } from '@/engine/units/suppression'
+import { isSuppressionShown } from '@/engine/units/suppression'
+import { SUPPRESSION_ICON } from '@/engine/assets/icons'
+import { getEnvironmentIcon } from '@/engine/resourcePack/environment'
+import { getFormationPanelIcon } from '@/engine/resourcePack/formations'
+import GameIcon from '@/components/ui/GameIcon.vue'
 
 const props = defineProps<{ unit: UnwrapRef<BaseUnit> }>()
 const unit = computed(() => props.unit)
@@ -167,6 +171,14 @@ function hpLost5min() {
   return unit.value.getDisplayedHpLost5min()
 }
 
+function modifierIcon(type: string, state: string): string {
+  if (type === 'env') return getEnvironmentIcon(state)
+  if (type === 'formation') return getFormationPanelIcon(state)
+  return ''
+}
+
+type StatModifierView = { key: string; icon?: string; label: string; percent: number }
+
 /**
  * Stat as the card shows it. Suppression is added here and not to `unit.damage`:
  * the engine blocks the shot itself and still needs the damage to work out how
@@ -174,8 +186,9 @@ function hpLost5min() {
  */
 function statView(statKey: StatKey) {
   const info = unit.value.getStatModifierInfo(statKey)
-  const modifiers = info.sources.map((source) => ({
+  const modifiers: StatModifierView[] = info.sources.map((source) => ({
     key: `${source.type}.${source.state}`,
+    icon: modifierIcon(source.type, source.state),
     label: t(`${source.type}.${source.state}`),
     percent: Math.round(source.multiplier * 100),
   }))
@@ -184,7 +197,8 @@ function statView(statKey: StatKey) {
   }
   modifiers.push({
     key: 'suppression',
-    label: `${SUPPRESSION_ICON} ${t('stat.suppressed')}`,
+    icon: SUPPRESSION_ICON,
+    label: t('stat.suppressed'),
     percent: 0,
   })
   return { value: 0, percent: 0, modifiers }
@@ -409,7 +423,7 @@ onUnmounted(() => {
                   :class="percentClass(statKey as StatKey, m.percent)"
                 >
                   <span class="env">
-                    {{ m.label }}
+                    <GameIcon v-if="m.icon" :icon="m.icon" /> {{ m.label }}
                   </span>
                   <span class="percent">
                     {{ m.percent }}%

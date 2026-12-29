@@ -1,3 +1,5 @@
+import { DEFAULT_FORMATION_ICON } from '@/engine/assets/icons'
+import { LEGACY_FORMATION_ICONS, upgradeLegacyIcon } from '@/engine/resourcePack/legacyIcons'
 import {
   getResourcePack,
   isObject,
@@ -80,7 +82,7 @@ const formationIconsByPack = memoizeByPack((pack) => {
   const result = {} as Record<FormationType, string>
   for (const t of formationTypesByPack(pack)) {
     if (typeof t.icon === 'string' && t.icon) {
-      result[String(t.id) as FormationType] = t.icon
+      result[String(t.id) as FormationType] = upgradeLegacyIcon(LEGACY_FORMATION_ICONS, String(t.id), t.icon)
     }
   }
   return result
@@ -109,6 +111,17 @@ export function getFormationIcon(
   pack: ResourcePack | null = getResourcePack()
 ): string {
   return getFormationIcons(pack)?.[formation] ?? ''
+}
+
+/**
+ * Icon for panels and menus. Unlike the map, they also show the default formation,
+ * which packs usually leave without an icon.
+ */
+export function getFormationPanelIcon(
+  formation: FormationType,
+  pack: ResourcePack | null = getResourcePack()
+): string {
+  return getFormationIcon(formation, pack) || (formation === 'default' ? DEFAULT_FORMATION_ICON : '')
 }
 
 export function getFormationTags(

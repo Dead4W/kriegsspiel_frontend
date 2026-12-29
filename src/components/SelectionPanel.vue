@@ -7,6 +7,7 @@ import type {BaseUnit} from "@/engine/units/baseUnit.ts";
 import CommandsListPanel from "@/components/CommandsListPanel.vue";
 import {debugPerformance} from "@/engine/debugPerformance.ts";
 import {CLIENT_SETTING_KEYS} from "@/enums/clientSettingsKeys.ts";
+import GameIcon from "@/components/ui/GameIcon.vue";
 import { getEnvironmentIcon } from "@/engine/resourcePack/environment.ts";
 import HotkeyTag from '@/components/ui/HotkeyTag.vue';
 import {
@@ -225,7 +226,7 @@ function selectUnit(u: BaseUnit) {
               class="env-icon"
               :title="t(`env.${state}`)"
             >
-              {{ icon }}
+              <GameIcon :icon="icon" />
             </span>
           </span>
         </div>

@@ -5,6 +5,7 @@ import {
   toFiniteNumber,
 } from '@/engine/assets/resourcepack'
 
+import { LEGACY_ENVIRONMENT_ICONS, upgradeLegacyIcon } from '@/engine/resourcePack/legacyIcons'
 import { memoizeByPack } from '@/engine/resourcePack/memo'
 import { unitType } from '@/engine/units/types'
 import type { FormationType } from '@/engine/units/types'
@@ -110,7 +111,9 @@ const envMultipliersByPack = memoizeByPack((pack) => {
 const environmentIconsByPack = memoizeByPack((pack) => {
   const result = {} as Record<EnvironmentStateId, string>
   for (const s of environmentStatesByPack(pack)) {
-    if (typeof s.icon === 'string' && s.icon) result[String(s.id)] = s.icon
+    if (typeof s.icon === 'string' && s.icon) {
+      result[String(s.id)] = upgradeLegacyIcon(LEGACY_ENVIRONMENT_ICONS, String(s.id), s.icon)
+    }
   }
   return result
 })

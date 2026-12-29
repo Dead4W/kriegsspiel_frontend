@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 24 24">
+  <rect x="1" y="1" width="22" height="22" rx="4.5" fill="#6f8f4a"/>
+  <path d="M8 23C7 17 17 16 15 11.5 14 9 11 8.5 12 5" fill="none" stroke="#5b3d1f" stroke-width="7.5" clip-path="url(#c)"/>
+  <path d="M8 23C7 17 17 16 15 11.5 14 9 11 8.5 12 5" fill="none" stroke="#e8c48a" stroke-width="5" clip-path="url(#c)"/>
+  <clipPath id="c"><rect x="1" y="1" width="22" height="22" rx="4.5"/></clipPath>
+  <path d="M1 5.5A4.5 4.5 0 0 1 5.5 1h13A4.5 4.5 0 0 1 23 5.5V6H1z" fill="#a9d3ea"/>
+</svg>

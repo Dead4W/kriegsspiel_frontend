@@ -7,8 +7,6 @@ import { getInaccuracyAbility } from '@/engine/resourcePack/abilities.ts'
 import { getUnitNumberParam } from '@/engine/resourcePack/units.ts'
 import { Team } from '@/enums/teamKeys'
 
-export const SUPPRESSION_ICON = '🚫'
-
 /** Null when suppression is off for this unit type. */
 function getSuppressionThreshold(unit: BaseUnit): number | null {
   const threshold = getUnitNumberParam(unit.type, 'suppressionThreshold')

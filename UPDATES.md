@@ -1,10 +1,11 @@
 [2026-12-29]
 - 2D map - attacks are shown as animated gunfire and area fire as falling shells with small explosions, instead of arrows and a circle; the heavier the estimated damage, the denser the fire
 - Direct view - enemy fire is shown on each of your units under attack; hidden shooters stay approximate, so the fire does not reveal how many there are
-- Suppression - a suppressed unit has the 🚫 icon and its attack is not drawn, because it cannot shoot; players see it only for units in direct view; its details list suppression as a 0% damage modifier
+- Suppression - a suppressed unit has a suppression icon and its attack is not drawn, because it cannot shoot; players see it only for units in direct view; its details list suppression as a 0% damage modifier
 - Units - a side played by an automated participant can raise its units with the `scripted` flag; the server keeps it, and nobody else can set it
 - Orders - `contactScript` tells a scripted unit how to act when it meets the enemy out of its general's reach: hold, scout, feint, support, delay, ambush, withdraw
 - Umpire - contact scripts run in the umpire's turn, stop while the general has the unit in reach, and a new order overrules them
+- Icons - environment, formations, suppression, attack, auto-attack, direct view and retreat use SVG icons instead of emoji; `icon` of an environment state or a formation in a resource pack accepts an image URL as well as an emoji; the unit modifiers window and stat modifiers show them too
 
 [2026-12-28]
 - Objects Map - railway uses the same movement stats, pathfinding, and 3D rendering as a regular road

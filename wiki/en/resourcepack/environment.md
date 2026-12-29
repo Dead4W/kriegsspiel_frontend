@@ -14,7 +14,7 @@ Each item in `environment.states[]` supports:
 
 - `id` (required, string) - unique environment state ID, for example `in_forest`
 - `title` (optional, string) - display name of the state
-- `icon` (optional, string) - short icon or label for the UI
+- `icon` (optional, string) - icon for the UI: an image URL (`.svg`, `.png`), an emoji or a short label
 - `tags` (optional, string[]) - semantic labels used by engine rules, for example `is_water`
 - `isRoute` (optional, boolean) - marks the state as road-related
 - `params` (optional, object) - extra parameters for specific gameplay systems

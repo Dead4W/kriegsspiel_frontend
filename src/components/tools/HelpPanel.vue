@@ -6,7 +6,9 @@ import { getEnvMultipliers } from '@/engine/units/modifiers/UnitEnvModifiers'
 import { getTimeMultipliers } from '@/engine/units/modifiers/UnitTimeModifiers'
 import { getFormationMultipliers } from '@/engine/units/modifiers/UnitFormationModifiers'
 import { getAbilityMultipliers } from '@/engine/units/modifiers/UnitAbilityModifiers'
-import { getFormationTags, getFormationTypes } from '@/engine/resourcePack/formations'
+import { getFormationPanelIcon, getFormationTags, getFormationTypes } from '@/engine/resourcePack/formations'
+import { getEnvironmentIcon } from '@/engine/resourcePack/environment'
+import GameIcon from '@/components/ui/GameIcon.vue'
 import { getUnitFormationTypes, getUnitTypes } from '@/engine/resourcePack/units'
 
 import type { StatKey } from '@/engine/units/baseUnit'
@@ -133,6 +135,13 @@ function getBlockUnits(categoryId: string, blockId: string): string[] {
   return []
 }
 
+function getBlockIcon(categoryId: string, blockId: string): string {
+  const id = blockId.slice(blockId.indexOf(':') + 1)
+  if (categoryId === 'environment') return getEnvironmentIcon(id)
+  if (categoryId === 'formation') return getFormationPanelIcon(id)
+  return ''
+}
+
 /* ===== categories ===== */
 
 const categories = computed(() => [
@@ -182,7 +191,12 @@ const categories = computed(() => [
               class="modifier-block"
             >
               <div class="block-title">
-                <h3>{{ t(block.labelKey) }}</h3>
+                <h3>
+                  <span v-if="getBlockIcon(category.id, block.id)" class="block-icon">
+                    <GameIcon :icon="getBlockIcon(category.id, block.id)" />
+                  </span>
+                  {{ t(block.labelKey) }}
+                </h3>
                 <div
                   v-if="category.id === 'formation' && getFormationInfo(block.id)?.tags.length"
                   class="formation-tag-chips"
@@ -329,6 +343,12 @@ const categories = computed(() => [
   margin: 0;
   font-size: 14px;
   font-weight: 600;
+}
+
+.block-icon {
+  margin-right: 4px;
+  font-size: 18px;
+  line-height: 1;
 }
 
 .block-title {

@@ -14,7 +14,7 @@ Each item in `formations.types[]` supports:
 
 - `id` (required, string) - unique formation ID
 - `title` (optional, string) - display name of the formation
-- `icon` (optional, string) - short icon or label for the UI
+- `icon` (optional, string) - icon for the UI: an image URL (`.svg`, `.png`), an emoji or a short label
 - `tags` (optional, string array) - special formation behavior
 - `multipliers` (optional, object) - stat modifiers for this formation
 

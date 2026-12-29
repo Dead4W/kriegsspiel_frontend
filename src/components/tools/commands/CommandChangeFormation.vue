@@ -3,6 +3,8 @@ import { ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { BaseUnit } from '@/engine/units/baseUnit'
 import type { FormationType } from '@/engine'
+import GameIcon from '@/components/ui/GameIcon.vue'
+import { getFormationPanelIcon } from '@/engine/resourcePack/formations'
 import HotkeyTag from '@/components/ui/HotkeyTag.vue'
 import {
   applyChangeFormationOrder,
@@ -66,6 +68,7 @@ defineExpose({
           :class="{ active: selectedFormation === f }"
           @click="selectedFormation = f"
         >
+          <GameIcon v-if="getFormationPanelIcon(f)" :icon="getFormationPanelIcon(f)" />
           {{ t(`formation.${f}`) }}
         </button>
       </div>

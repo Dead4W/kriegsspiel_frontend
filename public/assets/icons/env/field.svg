@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 24 24">
+  <rect x="1" y="1" width="22" height="22" rx="4.5" fill="#b8901f"/>
+  <g transform="translate(7 7)" fill="#fff0b3"><path d="M-.7 0h1.4v14h-1.4z"/><ellipse cy="-1" rx="1.4" ry="2.2"/><ellipse cx="-2" cy="2" rx="1.2" ry="2.1" transform="rotate(-30 -2 2)"/><ellipse cx="2" cy="2" rx="1.2" ry="2.1" transform="rotate(30 2 2)"/><ellipse cx="-2" cy="6" rx="1.2" ry="2.1" transform="rotate(-30 -2 6)"/><ellipse cx="2" cy="6" rx="1.2" ry="2.1" transform="rotate(30 2 6)"/></g>
+  <g transform="translate(17 7)" fill="#fff0b3"><path d="M-.7 0h1.4v14h-1.4z"/><ellipse cy="-1" rx="1.4" ry="2.2"/><ellipse cx="-2" cy="2" rx="1.2" ry="2.1" transform="rotate(-30 -2 2)"/><ellipse cx="2" cy="2" rx="1.2" ry="2.1" transform="rotate(30 2 2)"/><ellipse cx="-2" cy="6" rx="1.2" ry="2.1" transform="rotate(-30 -2 6)"/><ellipse cx="2" cy="6" rx="1.2" ry="2.1" transform="rotate(30 2 6)"/></g>
+</svg>

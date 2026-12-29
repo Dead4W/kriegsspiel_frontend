@@ -724,6 +724,7 @@
         "cant_attack": "Cannot attack while moving",
         "cant_move": "Cannot move: the unit has to leave the formation first"
       },
+      "fatigueGain": "Fatigue gain",
       "fatigueRecovery": "Fatigue recovery",
       "formationSetup": "Set up",
       "formationSetupHint": "The formation applies at once, its recovery bonus only after the setup.",

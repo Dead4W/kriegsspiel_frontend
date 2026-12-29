@@ -13,7 +13,7 @@ import {
   getFormationTags,
   getFormationTypes,
 } from '@/engine/resourcePack/formations'
-import { getEnvironmentIcon } from '@/engine/resourcePack/environment'
+import { getEnvironmentIcon, getEnvironmentNumberParam } from '@/engine/resourcePack/environment'
 import GameIcon from '@/components/ui/GameIcon.vue'
 import { getUnitFormationTypes, getUnitTypes } from '@/engine/resourcePack/units'
 
@@ -24,7 +24,10 @@ const { t, te } = useI18n()
 
 defineEmits(['close'])
 
-const INVERTED_STATS: StatKey[] = ['takeDamageMod']
+type ModifierStatKey = StatKey | 'fatigue'
+
+// Stats where a higher multiplier is worse for the unit.
+const INVERTED_STATS: ModifierStatKey[] = ['takeDamageMod', 'fatigue']
 
 /* ===== helpers ===== */
 
@@ -34,7 +37,7 @@ function formatPercent(multiplier: number): string {
   return diff > 0 ? `+${diff}%` : `${diff}%`
 }
 
-function getValueClass(multiplier: number, stat: StatKey) {
+function getValueClass(multiplier: number, stat: ModifierStatKey) {
   if (multiplier === 1) return 'neutral'
 
   const inverted = INVERTED_STATS.includes(stat)
@@ -65,19 +68,24 @@ function generateFromRecord(
 
 const environmentBlocks = computed(() =>
   Object.entries(getEnvMultipliers())
-    .filter(([, data]) =>
-      Object.keys(data).some(k => k !== 'byTypes')
-    )
-    .map(([key, data]) => ({
-      id: `env:${key}`,
-      labelKey: `env.${key}`,
-      rows: Object.entries(data)
+    .map(([key, data]) => {
+      const rows = Object.entries(data)
         .filter(([k]) => k !== 'byTypes')
         .map(([stat, multiplier]) => ({
-          stat: stat as StatKey,
+          stat: stat as ModifierStatKey,
           multiplier: multiplier as number,
-        })),
-    }))
+        }))
+      const accumMult = getEnvironmentNumberParam(key, 'fatigueAccumMult')
+      if (accumMult != null) rows.push({ stat: 'fatigue', multiplier: accumMult })
+
+      return {
+        id: `env:${key}`,
+        labelKey: `env.${key}`,
+        rows,
+        recoveryMult: getEnvironmentNumberParam(key, 'fatigueRecoveryMult'),
+      }
+    })
+    .filter((block) => block.rows.length || block.recoveryMult != null)
 )
 
 const timeBlocks = computed(() =>
@@ -96,7 +104,7 @@ const formationBlocks = computed(() =>
       id: `formation:${formation}`,
       labelKey: `formation.${formation}`,
       rows: Object.entries(stats).map(([stat, multiplier]) => ({
-        stat: stat as StatKey,
+        stat: stat as ModifierStatKey,
         multiplier: multiplier as number,
       })),
       recoveryMult,
@@ -114,7 +122,7 @@ const abilityBlocks = computed(() =>
     id: `ability:${ability}`,
     labelKey: `ability.${ability}`,
     rows: Object.entries(stats).map(([stat, multiplier]) => ({
-      stat: stat as StatKey,
+      stat: stat as ModifierStatKey,
       multiplier: multiplier as number,
     })),
     units: getUnitTypes()
@@ -135,6 +143,13 @@ function getFormationTagLabel(tag: string): string {
 
 function getFormationInfo(blockId: string) {
   return formationBlocks.value.find((block) => block.id === blockId) ?? null
+}
+
+function getRecoveryMult(categoryId: string, blockId: string): number | null {
+  if (categoryId === 'environment') {
+    return environmentBlocks.value.find((block) => block.id === blockId)?.recoveryMult ?? null
+  }
+  return getFormationInfo(blockId)?.recoveryMult ?? null
 }
 
 function getAbilityInfo(blockId: string) {
@@ -223,10 +238,10 @@ const categories = computed(() => [
                 </div>
               </div>
 
-              <table v-if="block.rows.length || getFormationInfo(block.id)?.recoveryMult != null">
+              <table v-if="block.rows.length || getRecoveryMult(category.id, block.id) != null">
                 <tr v-for="row in block.rows" :key="row.stat">
                   <td class="stat">
-                    {{ t(`stat.${row.stat}`) }}
+                    {{ t(row.stat === 'fatigue' ? 'tools.modifiers.fatigueGain' : `stat.${row.stat}`) }}
                   </td>
                   <td
                     class="value"
@@ -235,13 +250,13 @@ const categories = computed(() => [
                     {{ formatPercent(row.multiplier) }}
                   </td>
                 </tr>
-                <tr v-if="getFormationInfo(block.id)?.recoveryMult != null">
+                <tr v-if="getRecoveryMult(category.id, block.id) != null">
                   <td class="stat">{{ t('tools.modifiers.fatigueRecovery') }}</td>
                   <td
                     class="value"
-                    :class="getValueClass(getFormationInfo(block.id)!.recoveryMult!, 'speed')"
+                    :class="getValueClass(getRecoveryMult(category.id, block.id)!, 'speed')"
                   >
-                    {{ formatPercent(getFormationInfo(block.id)!.recoveryMult!) }}
+                    {{ formatPercent(getRecoveryMult(category.id, block.id)!) }}
                   </td>
                 </tr>
               </table>

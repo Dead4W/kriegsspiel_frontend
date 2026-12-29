@@ -15,6 +15,8 @@ import {
 
 const props = defineProps<{
   team: Team.RED | Team.BLUE
+  /** Heading to show instead of the planning stage one */
+  title?: string
 }>()
 
 defineEmits<{
@@ -129,7 +131,7 @@ function renderMarkdown(text: string): string {
       class="planning-entry-modal"
       :class="{ 'planning-entry-modal--with-content': briefingText || unitLimits.length || isShop }"
     >
-      <h2>{{ t('planningEntryModal.title') }}</h2>
+      <h2>{{ title ?? t('planningEntryModal.title') }}</h2>
       <p>
         {{ t('planningEntryModal.team_info') }}
         <span :class="teamClass">{{ teamLabel }}</span>

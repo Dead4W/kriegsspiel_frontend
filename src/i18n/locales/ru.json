@@ -852,6 +852,7 @@
   },
 
   "planningEntryModal": {
+    "briefing": "Брифинг",
     "shop": "Магазин юнитов: {points} очков",
     "cost": "{cost} очк.",
     "cap": "макс. {cap}",

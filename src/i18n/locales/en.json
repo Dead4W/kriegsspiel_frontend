@@ -846,6 +846,7 @@
   },
 
   "planningEntryModal": {
+    "briefing": "Briefing",
     "shop": "Unit shop: {points} points",
     "cost": "{cost} pts",
     "cap": "max {cap}",

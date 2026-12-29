@@ -42,6 +42,7 @@ enum Tools {
   ADMIN = 'admin',
   CHART = 'chart',
   HELP = 'help',
+  BRIEFING = 'briefing',
 }
 
 const activeTool = ref<Tools | null>(null)
@@ -170,6 +171,7 @@ watch(
 function closePlanningEntryModal() {
   planningEntryModalClosed.value = true
   isPlanningEntryModalVisible.value = false
+  if (activeTool.value === Tools.BRIEFING) activeTool.value = null
 }
 
 function syncPlanningEntryModalState() {
@@ -234,8 +236,9 @@ onUnmounted(() => {
 <template>
   <div class="krig-ui">
     <PlanningEntryModal
-      v-if="isPlanningEntryModalVisible && playerTeamForModal"
+      v-if="(isPlanningEntryModalVisible || activeTool === Tools.BRIEFING) && playerTeamForModal"
       :team="playerTeamForModal"
+      :title="isPlanningEntryModalVisible ? undefined : t('planningEntryModal.briefing')"
       @close="closePlanningEntryModal"
     />
     <EndGameModal
@@ -318,6 +321,17 @@ onUnmounted(() => {
         @click="toggle($event, Tools.HELP)"
       >
         ❓
+      </button>
+
+      <button
+        v-if="playerTeamForModal"
+        :class="{ active: activeTool === Tools.BRIEFING }"
+        :title="t('planningEntryModal.briefing')"
+        :aria-label="t('planningEntryModal.briefing')"
+        @pointerdown.stop.prevent
+        @click="toggle($event, Tools.BRIEFING)"
+      >
+        📜
       </button>
 
       <button

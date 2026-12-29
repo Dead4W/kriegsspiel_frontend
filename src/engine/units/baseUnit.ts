@@ -115,6 +115,7 @@ export abstract class BaseUnit {
   seenRoomUserIds: number[] = []
 
   isRetreatState: boolean = false
+  isSuppressed: boolean = false
   angle: number = 0
 
   selected = false
@@ -178,6 +179,7 @@ export abstract class BaseUnit {
 
     this.angle = s.angle ?? 0
     this.isRetreatState = s.isRetreatState ?? false
+    this.isSuppressed = s.isSuppressed ?? false
     this.roomMapUserId = s.roomMapUserId ?? 0
     this.seenRoomUserIds = s.seenRoomUserIds ?? []
 
@@ -468,6 +470,7 @@ export abstract class BaseUnit {
 
       angle: this.angle,
       isRetreatState: this.isRetreat,
+      isSuppressed: this.isSuppressed,
 
       label: this.label,
 

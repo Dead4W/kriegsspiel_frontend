@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { BaseUnit } from '@/engine/units/baseUnit'
 import { UnitCommandTypes } from '@/engine/units/enums/UnitCommandTypes'
+import { isSuppressionShown } from '@/engine/units/suppression'
 import { computeInaccuracyRadius } from '@/engine/units/modifiers/UnitInaccuracyModifier'
 import { getInaccuracyAbility } from '@/engine/resourcePack/abilities'
 import type { AttackCommandState } from '@/engine/units/commands/attackCommand'
@@ -323,7 +324,7 @@ function resolveAttackTarget(
   unitsById: Map<string, BaseUnit>,
   world: WorldMetrics
 ): AttackIntent | null {
-  if (unit.isRetreat) return null
+  if (unit.isRetreat || isSuppressionShown(unit)) return null
   const commands = unit.getCommands()
   for (let i = 0; i < commands.length; i += 1) {
     const command = commands[i] as any

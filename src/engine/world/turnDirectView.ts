@@ -3,14 +3,16 @@ import { getInaccuracyAbility } from '@/engine/resourcePack/abilities.ts'
 import type { DirectViewInaccuracyObject, DirectViewObjectState } from '@/engine/types/directViewObjects.ts'
 import type { MoveFrame, vec2 } from '@/engine/types.ts'
 import { UnitCommandTypes } from '@/engine/units/enums/UnitCommandTypes.ts'
-import type { AttackCommandState } from '@/engine/units/commands/attackCommand.ts'
+import type { AttackCommand, AttackCommandState } from '@/engine/units/commands/attackCommand.ts'
 import type { MoveCommandState } from '@/engine/units/commands/moveCommand.ts'
+import { damageToObservedIntensity, estimateAttackDamage } from '@/engine/units/attackIntensity.ts'
 import { computeInaccuracyRadius } from '@/engine/units/modifiers/UnitInaccuracyModifier.ts'
 import { type commandstate, type unitstate, type unitTeam, unitType } from '@/engine/units/types.ts'
 import type { world } from '@/engine/world/world.ts'
 import { Team } from '@/enums/teamKeys'
 import { ROOM_SETTING_KEYS } from '@/enums/roomSettingsKeys'
-import { isWeatherModifiersEnabled } from '@/game/roomGuards.ts'
+import { isPlayerRoomMapEnabled, isWeatherModifiersEnabled } from '@/game/roomGuards.ts'
+import { buildObservedFire, type FireSource, type FireTarget } from '@/engine/world/observedFire.ts'
 import type { OutMessage } from '@/api/socket.ts'
 import { cloneVec2 } from '@/engine/math.ts'
 
@@ -19,7 +21,7 @@ function clonePacket(packet: OutMessage): OutMessage {
   return JSON.parse(JSON.stringify(packet)) as OutMessage
 }
 
-/** Enemy fire within this radius is shown as one attack line. */
+/** Hidden enemies within this radius are treated as one source of fire. */
 export const ENEMY_ATTACK_LINE_GROUP_RADIUS_METERS = 500
 
 function pointInTeamGeneralVision(worldInstance: world, team: unitTeam, point: vec2): boolean {
@@ -353,56 +355,6 @@ function mapAttackCommandForDirectView(
   }
 }
 
-function segmentIntersectsPolygon(from: vec2, to: vec2, polygon: vec2[]): boolean {
-  if (polygon.length < 2) return false
-  if (pointInPolygon(from, polygon) || pointInPolygon(to, polygon)) return true
-
-  for (let i = 0; i < polygon.length; i++) {
-    const p1 = polygon[i]!
-    const p2 = polygon[(i + 1) % polygon.length]!
-    if (lineSegmentIntersectionT(from, to, p1, p2) != null) return true
-  }
-
-  return false
-}
-
-function attackLineSeenRoomUserIds(
-  worldInstance: world,
-  team: unitTeam,
-  from: vec2,
-  to: vec2,
-): number[] | null {
-  const generals = worldInstance.units
-    .list()
-    .filter((unit) => unit.team === team && unit.type === unitType.GENERAL && unit.alive)
-
-  let isVisible = false
-  const seenRoomUserIds = new Set<number>()
-  for (const general of generals) {
-    const visionPoly = buildVisionPolygon(general, worldInstance)
-    if (!segmentIntersectsPolygon(from, to, visionPoly)) continue
-
-    isVisible = true
-    if (general.roomMapUserId > 0) {
-      seenRoomUserIds.add(general.roomMapUserId)
-    }
-  }
-
-  if (!isVisible) return null
-  return Array.from(seenRoomUserIds).sort((a, b) => a - b)
-}
-
-function averagePoints(points: vec2[]): vec2 {
-  const count = Math.max(1, points.length)
-  let x = 0
-  let y = 0
-  for (const point of points) {
-    x += point.x
-    y += point.y
-  }
-  return { x: x / count, y: y / count }
-}
-
 export function clusterIndicesByDistance(points: vec2[], radius: number): number[][] {
   const parent = points.map((_, index) => index)
   const find = (index: number): number => {
@@ -440,141 +392,136 @@ export function clusterIndicesByDistance(points: vec2[], radius: number): number
   return Array.from(groups.values())
 }
 
-type EnemyAttackLineCandidate = {
-  attackerPos: vec2
-  targetPos: vec2
-  clippedFrom: vec2
-  clippedTo: vec2
+type FireViewer = {
+  polygons: vec2[][]
   seenRoomUserIds: number[]
-  team: unitTeam
-  targetsGeneral: boolean
 }
 
-function resolveEnemyAttackTarget(
-  worldInstance: world,
-  attacker: { pos: vec2; team: unitTeam; attackRange: number },
-  attackState: AttackCommandState,
-  team: unitTeam,
-): { point: vec2; targetsGeneral: boolean } | null {
-  let targetPoint: vec2 | null = null
-  let nearestTargetDist = Infinity
-  let targetsGeneral = false
+/**
+ * Who looks at the enemy fire. With personal maps every player gets lines built
+ * only from the vision of their own generals: a shared set would tell one player
+ * what only an ally can see.
+ */
+function getFireViewers(worldInstance: world, team: unitTeam): FireViewer[] {
+  const generals = worldInstance.units
+    .list()
+    .filter((unit) => unit.team === team && unit.type === unitType.GENERAL && unit.alive)
+    .map((general) => ({
+      roomMapUserId: general.roomMapUserId,
+      polygon: buildVisionPolygon(general, worldInstance),
+    }))
+  if (!generals.length) return []
 
-  for (const targetId of attackState.targets) {
-    const target = worldInstance.units.get(targetId)
-    if (!target || !target.alive || target.isRetreat || target.team === attacker.team) continue
-    const dist = Math.hypot(target.pos.x - attacker.pos.x, target.pos.y - attacker.pos.y)
-    if (dist > attacker.attackRange) continue
-    if (dist >= nearestTargetDist) continue
-    nearestTargetDist = dist
-    targetPoint = target.pos
-    targetsGeneral = target.type === unitType.GENERAL && target.team === team
+  const userIds = isPlayerRoomMapEnabled()
+    ? Array.from(new Set(generals.map((general) => general.roomMapUserId))).filter((id) => id > 0)
+    : []
+  // An empty list means there is no per-player restriction.
+  if (!userIds.length) {
+    return [{ polygons: generals.map((general) => general.polygon), seenRoomUserIds: [] }]
   }
 
-  if (!targetPoint) return null
-  return { point: targetPoint, targetsGeneral }
+  return userIds
+    .sort((a, b) => a - b)
+    .map((userId) => ({
+      // Generals without an owner are shared by the whole team.
+      polygons: generals
+        .filter((general) => general.roomMapUserId === userId || !(general.roomMapUserId > 0))
+        .map((general) => general.polygon),
+      seenRoomUserIds: [userId],
+    }))
+}
+
+function clipVisibleFire(from: vec2, to: vec2, polygons: vec2[][]) {
+  const clipped = clipSegmentToVisionPolygons(from, to, polygons)
+  if (!clipped) return null
+  const length = Math.hypot(clipped.to.x - clipped.from.x, clipped.to.y - clipped.from.y)
+  return length < 0.01 ? null : clipped
+}
+
+function getEnemyFireSources(worldInstance: world, team: unitTeam): (FireSource & { team: unitTeam })[] {
+  const sources: (FireSource & { team: unitTeam })[] = []
+
+  for (const unit of worldInstance.units.list()) {
+    if (!unit.alive || unit.isSuppressed || unit.team === team) continue
+
+    const targets = new Map<string, FireTarget>()
+    for (const command of unit.getCommands()) {
+      if (command.type !== UnitCommandTypes.Attack) continue
+
+      const attack = command as AttackCommand
+      const attackState = attack.getState().state
+      const activeAbilities = (attackState.abilities ?? []).filter((ability) =>
+        unit.abilities.includes(ability),
+      )
+      if (attackState.inaccuracyPoint && getInaccuracyAbility(activeAbilities)) continue
+
+      const attacked = attack.getPriorityTargets(unit)
+      for (const target of attacked) {
+        if (target.team === unit.team || targets.has(target.id)) continue
+        const damage = estimateAttackDamage(unit, attackState, target.pos, attacked.length)
+        if (damage <= 0) continue
+        targets.set(target.id, { id: target.id, pos: cloneVec2(target.pos), damage })
+      }
+    }
+    if (!targets.size) continue
+
+    sources.push({
+      id: unit.id,
+      team: unit.team,
+      pos: cloneVec2(unit.pos),
+      visible: false,
+      targets: [...targets.values()],
+    })
+  }
+
+  return sources
 }
 
 function getEnemyAttackLineObjects(
   worldInstance: world,
   team: unitTeam,
 ): DirectViewObjectState[] {
-  const polygons = getTeamGeneralVisionPolygons(worldInstance, team)
-  if (!polygons.length) return []
+  const sources = getEnemyFireSources(worldInstance, team)
+  if (!sources.length) return []
 
-  const candidates: EnemyAttackLineCandidate[] = []
-  for (const unit of worldInstance.units.list()) {
-    if (!unit.alive || unit.team === team) continue
+  const metersPerPixel = worldInstance.map.metersPerPixel
+  const groupRadiusPx = ENEMY_ATTACK_LINE_GROUP_RADIUS_METERS / metersPerPixel
+  const enemyTeam = sources[0]!.team
 
-    for (const command of unit.getCommands()) {
-      if (command.type !== UnitCommandTypes.Attack) continue
+  return getFireViewers(worldInstance, team).flatMap(({ polygons, seenRoomUserIds }) => {
+    const observed = sources
+      .map((source) => ({
+        ...source,
+        visible: isPointVisibleInPolygons(source.pos, polygons),
+        targets: source.targets.filter((target) =>
+          clipVisibleFire(source.pos, target.pos, polygons),
+        ),
+      }))
+      .filter((source) => source.targets.length > 0)
 
-      const attackState = command.getState().state as AttackCommandState
-      const activeAbilities = (attackState.abilities ?? []).filter((ability) =>
-        unit.abilities.includes(ability),
-      )
-      if (attackState.inaccuracyPoint && getInaccuracyAbility(activeAbilities)) continue
-
-      const target = resolveEnemyAttackTarget(worldInstance, unit, attackState, team)
-      if (!target) continue
-
-      const clipped = clipSegmentToVisionPolygons(unit.pos, target.point, polygons)
-      if (!clipped) continue
-      if (Math.hypot(clipped.to.x - clipped.from.x, clipped.to.y - clipped.from.y) < 0.01) continue
-
-      const seenRoomUserIds = attackLineSeenRoomUserIds(
-        worldInstance,
-        team,
-        clipped.from,
-        clipped.to,
-      )
-      if (seenRoomUserIds == null) continue
-
-      candidates.push({
-        attackerPos: unit.pos,
-        targetPos: target.point,
-        clippedFrom: clipped.from,
-        clippedTo: clipped.to,
-        seenRoomUserIds,
-        team: unit.team,
-        targetsGeneral: target.targetsGeneral,
-      })
-    }
-  }
-
-  if (!candidates.length) return []
-
-  const groupRadiusPx = ENEMY_ATTACK_LINE_GROUP_RADIUS_METERS / worldInstance.map.metersPerPixel
-  const groups = clusterIndicesByDistance(
-    candidates.map((candidate) => candidate.clippedFrom),
-    groupRadiusPx,
-  )
-
-  const objects: DirectViewObjectState[] = []
-  for (const indices of groups) {
-    const group = indices.map((index) => candidates[index]!)
-    const generalTargets = group.filter((candidate) => candidate.targetsGeneral)
-    const attackerPos = averagePoints(group.map((candidate) => candidate.attackerPos))
-    const targetPos = averagePoints(
-      (generalTargets.length ? generalTargets : group).map((candidate) => candidate.targetPos),
+    const objects: DirectViewObjectState[] = []
+    const streams = buildObservedFire(observed, metersPerPixel, (points) =>
+      clusterIndicesByDistance(points, groupRadiusPx),
     )
-    const clipped = clipSegmentToVisionPolygons(attackerPos, targetPos, polygons)
-    const clippedLength = clipped
-      ? Math.hypot(clipped.to.x - clipped.from.x, clipped.to.y - clipped.from.y)
-      : 0
-    let from: vec2
-    let to: vec2
-    if (clipped && clippedLength >= 0.01) {
-      from = clipped.from
-      to = clipped.to
-    } else {
-      const fallback = group.reduce((longest, candidate) => {
-        const length = Math.hypot(
-          candidate.clippedTo.x - candidate.clippedFrom.x,
-          candidate.clippedTo.y - candidate.clippedFrom.y,
-        )
-        const longestLength = Math.hypot(
-          longest.clippedTo.x - longest.clippedFrom.x,
-          longest.clippedTo.y - longest.clippedFrom.y,
-        )
-        return length > longestLength ? candidate : longest
+    for (const stream of streams) {
+      const clipped = clipVisibleFire(stream.from, stream.to, polygons)
+      if (!clipped) continue
+      objects.push({
+        type: 'attack_line',
+        team: enemyTeam,
+        seenRoomUserIds,
+        data: {
+          id: stream.id,
+          from: clipped.from,
+          to: clipped.to,
+          intensity: damageToObservedIntensity(stream.damage),
+          muzzle: stream.sourceVisible && clipped.t0 === 0,
+          impact: clipped.t1 === 1,
+        },
       })
-      from = fallback.clippedFrom
-      to = fallback.clippedTo
     }
-    const seenRoomUserIds = Array.from(
-      new Set(group.flatMap((candidate) => candidate.seenRoomUserIds)),
-    ).sort((a, b) => a - b)
-
-    objects.push({
-      type: 'attack_line',
-      team: group[0]!.team,
-      seenRoomUserIds,
-      data: { from, to },
-    })
-  }
-
-  return objects
+    return objects
+  })
 }
 
 function getDirectViewCommands(
@@ -611,9 +558,10 @@ function getDirectViewCommands(
 
 function getDirectViewObjects(worldInstance: world, team: unitTeam): DirectViewObjectState[] {
   const objectsByPoint = new Map<string, DirectViewInaccuracyObject>()
+  const damageByPoint = new Map<string, number>()
 
   for (const unit of worldInstance.units.list()) {
-    if (!unit.alive || unit.team === team) continue
+    if (!unit.alive || unit.isSuppressed || unit.team === team) continue
 
     for (const command of unit.getCommands()) {
       if (command.type !== UnitCommandTypes.Attack) continue
@@ -641,8 +589,14 @@ function getDirectViewObjects(worldInstance: world, team: unitTeam): DirectViewO
       if (seenRoomUserIds == null) continue
 
       const key = `${attackState.inaccuracyPoint.x}:${attackState.inaccuracyPoint.y}`
+      const damage =
+        (damageByPoint.get(key) ?? 0) +
+        estimateAttackDamage(unit, attackState, attackState.inaccuracyPoint)
+      damageByPoint.set(key, damage)
+      const intensity = damageToObservedIntensity(damage)
       const existing = objectsByPoint.get(key)
       if (existing) {
+        existing.data.intensity = intensity
         existing.data.radiusMeters = Math.max(existing.data.radiusMeters, normalizedRadius)
         const mergedSeenRoomUserIds = new Set([
           ...(existing.seenRoomUserIds ?? []),
@@ -659,6 +613,7 @@ function getDirectViewObjects(worldInstance: world, team: unitTeam): DirectViewO
         data: {
           point: attackState.inaccuracyPoint,
           radiusMeters: normalizedRadius,
+          intensity,
         },
       })
     }
@@ -734,6 +689,7 @@ export function emitTurnStatePackets(
               roomMapUserId: unit.roomMapUserId,
               seenRoomUserIds: unit.seenRoomUserIds,
               isDirectChain: true,
+              isSuppressed: unit.isSuppressed,
               hpLost5min: 0,
               commands: getDirectViewCommands(worldInstance, unit.id, team as unitTeam),
             }
@@ -749,6 +705,7 @@ export function emitTurnStatePackets(
               isDirectChain: false,
               isRetreatState: unit.isRetreat,
               hp: unit.hp,
+              isSuppressed: unit.isSuppressed,
               hpLost5min: unit.getHpLostOverMinutes(5),
               ammo: unit.ammo,
               fatigue: unit.fatigue,

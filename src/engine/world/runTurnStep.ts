@@ -19,6 +19,7 @@ import {
   captureUnitPositionsById,
   emitTurnStatePackets,
 } from "@/engine/world/turnDirectView.ts";
+import { refreshSuppressionStates } from '@/engine/units/suppression'
 import { updateUnitFatigue } from '@/engine/units/fatigue'
 import { hasFormationTag } from '@/engine/resourcePack/formations'
 import { ROOM_SETTING_KEYS } from '@/enums/roomSettingsKeys'
@@ -469,6 +470,8 @@ export function processUnitCommands(worldInstance: world, dt: number) {
   separateOverlappingStandingUnits(units, worldInstance);
   processAiTriggers(worldInstance);
   syncFormationMoveSpeedByOrder(units, worldInstance);
+  // Last, so the direct view packet that follows matches the final orders.
+  refreshSuppressionStates(units);
 }
 
 export async function runTurnStep(params: {

@@ -717,6 +717,7 @@ export class GameSocket {
           for (const unit of window.ROOM_WORLD.units.list()) {
             if (visibleDirectViewIds.has(unit.id)) continue
             unit.hpLost5min = 0
+            unit.isSuppressed = false
           }
         } else if (m.type === 'direct_view_objects') {
           if (window.PLAYER.team === Team.ADMIN || window.PLAYER.team === Team.SPECTATOR) {

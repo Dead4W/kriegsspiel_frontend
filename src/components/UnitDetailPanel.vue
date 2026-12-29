@@ -8,6 +8,7 @@ import {clamp} from "@/engine/math.ts";
 import {CLIENT_SETTING_KEYS} from "@/enums/clientSettingsKeys.ts";
 import { canWriteGameState, isAdminOrSpectatorTeam, isAdminTeam, isFatigueEnabled } from "@/game/roomGuards.ts";
 import { getFatigueConfig } from '@/engine/resourcePack/fatigue'
+import { isSuppressionShown, SUPPRESSION_ICON } from '@/engine/units/suppression'
 
 const props = defineProps<{ unit: UnwrapRef<BaseUnit> }>()
 const unit = computed(() => props.unit)
@@ -24,6 +25,7 @@ const typeLabel = computed(() => t(`unit.${unit.value.type}`))
 
 const isMessenger = ref(false);
 const isStatsOpen = ref(false)
+const isSuppressed = ref(false)
 
 /* Logic */
 
@@ -165,6 +167,29 @@ function hpLost5min() {
   return unit.value.getDisplayedHpLost5min()
 }
 
+/**
+ * Stat as the card shows it. Suppression is added here and not to `unit.damage`:
+ * the engine blocks the shot itself and still needs the damage to work out how
+ * the unit suppresses others.
+ */
+function statView(statKey: StatKey) {
+  const info = unit.value.getStatModifierInfo(statKey)
+  const modifiers = info.sources.map((source) => ({
+    key: `${source.type}.${source.state}`,
+    label: t(`${source.type}.${source.state}`),
+    percent: Math.round(source.multiplier * 100),
+  }))
+  if (statKey !== 'damage' || !isSuppressed.value) {
+    return { value: unit.value[statKey], percent: info.percent, modifiers }
+  }
+  modifiers.push({
+    key: 'suppression',
+    label: `${SUPPRESSION_ICON} ${t('stat.suppressed')}`,
+    percent: 0,
+  })
+  return { value: 0, percent: 0, modifiers }
+}
+
 function isDebug() {
   return window.CLIENT_SETTINGS[CLIENT_SETTING_KEYS.DEBUG_MODE]
 }
@@ -177,6 +202,8 @@ function copyUnitState() {
 // force refresh on changed
 const refreshKey = ref(0)
 function syncSelection(data: {reason: string}) {
+  // Updated on socket messages too: it does not remount the inputs being edited.
+  isSuppressed.value = isSuppressionShown(unit.value as BaseUnit)
   if (data.reason === 'ws') {
     return;
   }
@@ -351,41 +378,41 @@ onUnmounted(() => {
               <!-- main stat text -->
               <div class="stat-value">
             <span class="final" v-if="statKey === 'takeDamageMod' || statKey === 'damage'">
-              {{ unit[statKey].toFixed(2) }}
+              {{ statView(statKey).value.toFixed(2) }}
             </span>
                 <span class="final" v-else>
-              {{ Math.round(unit[statKey as StatKey]) }}
+              {{ Math.round(statView(statKey as StatKey).value) }}
             </span>
 
                 <span
-                  v-if="unit.getStatModifierInfo(statKey as StatKey).percent !== 100"
+                  v-if="statView(statKey as StatKey).percent !== 100"
                   class="origin"
-                  :class="percentClass(statKey as StatKey, unit.getStatModifierInfo(statKey as StatKey).percent)"
+                  :class="percentClass(statKey as StatKey, statView(statKey as StatKey).percent)"
                 >
               (
               {{ Math.round(unit.stats[statKey as StatKey]) }}
               *
-              {{ unit.getStatModifierInfo(statKey as StatKey).percent }}%
+              {{ statView(statKey as StatKey).percent }}%
               )
             </span>
               </div>
 
               <!-- modifier cards -->
               <div
-                v-if="unit.getStatModifierInfo(statKey as StatKey).sources.length"
+                v-if="statView(statKey as StatKey).modifiers.length"
                 class="modifier-cards"
               >
                 <div
-                  v-for="m in unit.getStatModifierInfo(statKey as StatKey).sources"
-                  :key="m.state"
+                  v-for="m in statView(statKey as StatKey).modifiers"
+                  :key="m.key"
                   class="modifier-card"
-                  :class="percentClass(statKey as StatKey, Math.round((m.multiplier) * 100))"
+                  :class="percentClass(statKey as StatKey, m.percent)"
                 >
                   <span class="env">
-                    {{ t(`${m.type}.${m.state}`) }}
+                    {{ m.label }}
                   </span>
                   <span class="percent">
-                    {{ Math.round((m.multiplier) * 100) }}%
+                    {{ m.percent }}%
                   </span>
                 </div>
               </div>

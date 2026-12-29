@@ -8,7 +8,12 @@ import {
   getUnitRenderDetailMinZoom,
 } from "@/engine/2d/render/unitlayer/visionlayer.ts";
 import {getUnitTexture} from "@/engine/assets/textures.ts";
-import {drawAttackWaveIcons} from "@/engine/2d/render/canvasUtil.ts";
+import {
+  AttackEffects,
+  type AttackEffectsFrame,
+} from "@/engine/2d/render/unitlayer/attackEffects.ts";
+import {damageToIntensity, estimateAttackDamage} from "@/engine/units/attackIntensity.ts";
+import {isSuppressionShown, SUPPRESSION_ICON} from "@/engine/units/suppression.ts";
 import {UnitCommandTypes} from "@/engine/units/enums/UnitCommandTypes.ts";
 import type {BaseUnit} from "@/engine/units/baseUnit.ts";
 import type {MoveCommandState} from "@/engine/units/commands/moveCommand.ts";
@@ -25,11 +30,8 @@ import {getFatigueConfig} from "@/engine/resourcePack/fatigue.ts";
 import {isScreenPointVisible} from "@/engine/2d/render/culling.ts";
 import {formatHpLostShort} from "@/engine/units/hpHistory.ts";
 
-type InaccuracyCircle = {
-  x: number
-  y: number
-  radius: number
-}
+/** Used for enemy fire reported by an umpire that does not send intensity yet. */
+const DEFAULT_OBSERVED_INTENSITY = 0.5
 
 function hpGradientColor(hpRatio: number) {
   const clamped = Math.max(0, Math.min(1, hpRatio))
@@ -60,7 +62,7 @@ export class unitlayer {
 
   private unitScale: number = 1
 
-  private inaccuracyCirclesByPoint: Map<string, InaccuracyCircle[]> = new Map();
+  private attackEffects = new AttackEffects()
 
   constructor() {
     for (const type of Object.values(unitType)) {
@@ -102,14 +104,11 @@ export class unitlayer {
       return
     }
 
-    this.inaccuracyCirclesByPoint.clear();
-
     const cam = w.camera
     const settings = window.CLIENT_SETTINGS
     this.unitScale = settings[CLIENT_SETTING_KEYS.SIZE_UNIT]
 
     this.drawVision(ctx, w, settings)
-    this.drawDirectViewObjects(ctx, w, settings)
 
     const units = w.units
       .list()
@@ -130,11 +129,14 @@ export class unitlayer {
       }
     }
 
-    this.drawInaccuracyCircles(ctx, cam, settings)
-
     for (const unit of units) {
       this.drawUnit(ctx, cam, unit, w.map.metersPerPixel, settings)
     }
+
+    // Shots go above the units, otherwise hits and flashes hide under the counters.
+    debugPerformance('drawAttackEffects', () => {
+      this.drawAttackEffects(ctx, w, units, settings)
+    })
   }
 
   // =============================
@@ -408,63 +410,6 @@ export class unitlayer {
           from = state.target
           break
         }
-
-        case UnitCommandTypes.Attack: {
-          const command = cmd as AttackCommand
-          const cmdState: AttackCommandState = cmd.getState().state as AttackCommandState;
-          const inaccuracyAbility =
-            cmdState.inaccuracyPoint ? getInaccuracyAbility(cmdState.abilities) : null
-          if (
-            inaccuracyAbility
-            && cmdState.inaccuracyPoint
-          ) {
-            drawAttackWaveIcons(
-              ctx,
-              unit.pos,
-              cmdState.inaccuracyPoint,
-              color,
-              cam.zoom
-            )
-
-            const inaccuracyPointKey = `${cmdState.inaccuracyPoint.x.toFixed(1)}_${cmdState.inaccuracyPoint.y.toFixed(1)}`
-            const radiusMeters =
-              computeInaccuracyRadius(unit, cmdState.inaccuracyPoint)
-              * (cmdState.radiusModifier ?? 1)
-              * inaccuracyAbility.radiusMult;
-            const radiusPixels = radiusMeters / window.ROOM_WORLD.map.metersPerPixel;
-            const {x, y} = cam.worldToScreen(cmdState.inaccuracyPoint)
-            this.collectInaccuracyCircle(inaccuracyPointKey, {
-              x,
-              y,
-              radius: radiusPixels * cam.zoom,
-            })
-          } else {
-            const targets = command.getPriorityTargets(unit)
-            if (targets.length === 0 && cmdState.directViewTargetPoint) {
-              debugPerformance('drawAttackWaveIcons', () => {
-                drawAttackWaveIcons(
-                  ctx,
-                  unit.pos,
-                  cmdState.directViewTargetPoint!,
-                  color,
-                  cam.zoom
-                )
-              })
-            }
-            for (const target of targets) {
-              debugPerformance('drawAttackWaveIcons', () => {
-                drawAttackWaveIcons(
-                  ctx,
-                  unit.pos,
-                  target.pos,
-                  color,
-                  cam.zoom
-                )
-              })
-            }
-          }
-          break
-        }
       }
     }
     flushMovePath()
@@ -472,90 +417,124 @@ export class unitlayer {
     ctx.globalAlpha = 1
   }
 
-  private drawDirectViewObjects(
+  // =============================
+  // ATTACK EFFECTS
+  // =============================
+
+  private drawAttackEffects(
     ctx: CanvasRenderingContext2D,
     w: world,
+    units: BaseUnit[],
     settings: typeof window.CLIENT_SETTINGS
   ) {
-    if (!settings[CLIENT_SETTING_KEYS.SHOW_UNIT_COMMANDS]) return
+    if (settings[CLIENT_SETTING_KEYS.SHOW_UNIT_COMMANDS]) {
+      const frame: AttackEffectsFrame = {
+        ctx,
+        cam: w.camera,
+        uiScale: w.camera.zoom * this.getUiScale(),
+        opacity: settings[CLIENT_SETTING_KEYS.OPACITY_COMMANDS] ?? 0.8,
+        inverted: Boolean(settings[CLIENT_SETTING_KEYS.DARK_THEME]),
+      }
+      const onlySelected = settings[CLIENT_SETTING_KEYS.SHOW_UNIT_COMMANDS_ONLY_SELECTED]
 
-    const cam = w.camera
-    const objects: DirectViewObjectState[] = w.directViewObjects.value
-    const commandOpacity = settings[CLIENT_SETTING_KEYS.OPACITY_COMMANDS] ?? 0.8
-    for (const object of objects) {
-      if (object.type === 'attack_line') {
-        const { r, g, b } = getTeamColor(object.team)
-        ctx.save()
-        ctx.globalAlpha = commandOpacity
-        drawAttackWaveIcons(
-          ctx,
-          object.data.from,
-          object.data.to,
-          `rgba(${r},${g},${b},1)`,
-          cam.zoom
-        )
-        ctx.restore()
+      this.drawObservedAttacks(frame, w)
+      for (const unit of units) {
+        if (onlySelected && !unit.isSelected()) continue
+        this.drawUnitAttacks(frame, w, unit)
+      }
+    }
+    this.attackEffects.prune()
+  }
+
+  private drawUnitAttacks(frame: AttackEffectsFrame, w: world, unit: BaseUnit) {
+    // The order stays, but a suppressed unit does not shoot.
+    if (isSuppressionShown(unit)) return
+
+    const color = getTeamColor(unit.team)
+
+    for (const cmd of unit.getCommands()) {
+      if (cmd.type !== UnitCommandTypes.Attack) continue
+      const command = cmd as AttackCommand
+      const state: AttackCommandState = command.getState().state
+
+      const point = state.inaccuracyPoint
+      const inaccuracyAbility = point ? getInaccuracyAbility(state.abilities) : null
+      if (point && inaccuracyAbility) {
+        const radiusMeters =
+          computeInaccuracyRadius(unit, point)
+          * (state.radiusModifier ?? 1)
+          * inaccuracyAbility.radiusMult
+        this.attackEffects.drawBombardment(frame, {
+          key: `${unit.id}:${point.x}:${point.y}`,
+          from: unit.pos,
+          center: point,
+          radius: radiusMeters / w.map.metersPerPixel,
+          color,
+          intensity: damageToIntensity(estimateAttackDamage(unit, state, point)),
+        })
         continue
       }
 
-      if (object.type !== 'inaccuracy') continue
+      const targets = command.getPriorityTargets(unit)
+      for (const target of targets) {
+        this.attackEffects.drawGunfire(frame, {
+          key: `${unit.id}:${target.id}`,
+          from: unit.pos,
+          to: target.pos,
+          color,
+          intensity: damageToIntensity(
+            estimateAttackDamage(unit, state, target.pos, targets.length)
+          ),
+          muzzle: true,
+          impact: true,
+        })
+      }
 
-      const inaccuracyPointKey =
-        `${object.data.point.x.toFixed(1)}_${object.data.point.y.toFixed(1)}`
-
-      const radiusPixels = object.data.radiusMeters / window.ROOM_WORLD.map.metersPerPixel
-      const {x, y} = cam.worldToScreen(object.data.point)
-
-      this.collectInaccuracyCircle(inaccuracyPointKey, {
-        x,
-        y,
-        radius: radiusPixels * cam.zoom,
-      })
-    }
-  }
-
-  private collectInaccuracyCircle(pointKey: string, circle: InaccuracyCircle) {
-    const circles = this.inaccuracyCirclesByPoint.get(pointKey)
-    if (circles) {
-      circles.push(circle)
-      return
-    }
-    this.inaccuracyCirclesByPoint.set(pointKey, [circle])
-  }
-
-  private drawInaccuracyCircles(
-    ctx: CanvasRenderingContext2D,
-    cam: world['camera'],
-    settings: typeof window.CLIENT_SETTINGS
-  ) {
-    if (this.inaccuracyCirclesByPoint.size === 0) return
-
-    ctx.save()
-    ctx.globalAlpha = settings[CLIENT_SETTING_KEYS.OPACITY_COMMANDS] ?? 0.8
-    ctx.strokeStyle = 'black'
-    ctx.lineWidth = 1 * cam.zoom
-
-    for (const circlesAtPoint of this.inaccuracyCirclesByPoint.values()) {
-      if (!circlesAtPoint.length) continue
-
-      const sorted = [...circlesAtPoint].sort((a, b) => b.radius - a.radius)
-      const [largestCircle, ...otherCircles] = sorted
-      if (!largestCircle) continue
-
-      ctx.fillStyle = 'rgba(168,85,247,0.45)'
-      ctx.beginPath()
-      ctx.arc(largestCircle.x, largestCircle.y, largestCircle.radius, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.stroke()
-
-      for (const circle of otherCircles) {
-        ctx.beginPath()
-        ctx.arc(circle.x, circle.y, circle.radius, 0, Math.PI * 2)
-        ctx.stroke()
+      const observedPoint = state.directViewTargetPoint
+      if (targets.length === 0 && observedPoint) {
+        this.attackEffects.drawGunfire(frame, {
+          key: `${unit.id}:direct-view`,
+          from: unit.pos,
+          to: observedPoint,
+          color,
+          intensity: damageToIntensity(estimateAttackDamage(unit, state, observedPoint)),
+          muzzle: true,
+          impact: false,
+        })
       }
     }
+  }
 
-    ctx.restore()
+  /** Enemy fire as the player's generals make it out: approximate for hidden shooters. */
+  private drawObservedAttacks(frame: AttackEffectsFrame, w: world) {
+    const objects: DirectViewObjectState[] = w.directViewObjects.value
+    objects.forEach((object, index) => {
+      const color = getTeamColor(object.team)
+      const intensity = object.data.intensity ?? DEFAULT_OBSERVED_INTENSITY
+
+      if (object.type === 'attack_line') {
+        this.attackEffects.drawGunfire(frame, {
+          // Endpoints move every tick, so they cannot identify the line.
+          key: `observed-line:${object.data.id ?? index}`,
+          from: object.data.from,
+          to: object.data.to,
+          color,
+          intensity,
+          muzzle: object.data.muzzle ?? false,
+          impact: object.data.impact ?? false,
+        })
+      } else if (object.type === 'inaccuracy') {
+        const { point, radiusMeters } = object.data
+        this.attackEffects.drawBombardment(frame, {
+          key: `observed-area:${point.x}:${point.y}`,
+          from: null,
+          center: point,
+          radius: radiusMeters / w.map.metersPerPixel,
+          color,
+          intensity,
+        })
+      }
+    })
   }
 
   // =============================
@@ -650,6 +629,10 @@ export class unitlayer {
 
     if (unit.isRetreat) {
       icons.push('🏳️')
+    }
+
+    if (isSuppressionShown(unit)) {
+      icons.push(SUPPRESSION_ICON)
     }
 
     const formationIcon = getFormationIcon(unit.getFormation())

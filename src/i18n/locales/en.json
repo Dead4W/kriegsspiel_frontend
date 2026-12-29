@@ -736,6 +736,7 @@
   },
 
   "stat": {
+    "suppressed": "Suppressed",
     "name": "Unit name",
     "damage": "Damage",
     "hp": "HP",

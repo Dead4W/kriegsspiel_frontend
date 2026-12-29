@@ -45,6 +45,8 @@ export interface unitstate {
   periodicBatch?: boolean
   angle?: number
   isRetreatState?: boolean
+  /** Incoming fire keeps the unit from shooting. Set by the side that runs the turn. */
+  isSuppressed?: boolean
   roomMapUserId?: number
   seenRoomUserIds?: number[]
 

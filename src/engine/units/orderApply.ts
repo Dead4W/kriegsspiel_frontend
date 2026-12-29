@@ -8,6 +8,8 @@ import { WaitCommand } from '@/engine/units/commands/waitCommand.ts'
 import { RetreatCommand } from '@/engine/units/commands/retreatCommand.ts'
 import { ChangeFormationCommand } from '@/engine/units/commands/changeFormationCommand.ts'
 import { FollowCommand } from '@/engine/units/commands/followCommand.ts'
+import { ContactScriptCommand } from '@/engine/units/commands/contactScriptCommand.ts'
+import { overruleContactScript } from '@/engine/units/contactScripts/types.ts'
 import { buildRoadTurnRoutePoints } from '@/engine/world/roadPath.ts'
 import {
   applyUnitOrderStateNotes,
@@ -35,6 +37,7 @@ export type OrderCommand =
   | RetreatCommand
   | ChangeFormationCommand
   | FollowCommand
+  | ContactScriptCommand
 
 export type PlannedMoveCommandState = MoveCommandState & {
   /** The leg goes straight, off the roads. */
@@ -67,6 +70,8 @@ export function toOrderCommandObjects(rawCommands: unknown[]): OrderCommand[] {
       commands.push(new ChangeFormationCommand(state.state as any))
     } else if (state.type === UnitCommandTypes.Follow) {
       commands.push(new FollowCommand(state.state as any))
+    } else if (state.type === UnitCommandTypes.ContactScript) {
+      commands.push(new ContactScriptCommand(state.state))
     }
   }
   return commands
@@ -191,6 +196,7 @@ export function applyOrderPlanToUnit(
       : []
     unit.manualEnvironment = null
     unit.setCommands([...preserved, ...commands])
+    overruleContactScript(unit)
   }
 
   applyUnitOrderStateNotes(unit, orderState)

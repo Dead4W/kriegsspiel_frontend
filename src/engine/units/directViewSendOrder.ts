@@ -1,6 +1,7 @@
 import { unitType, type commandstate } from '@/engine/units/types.ts'
 import { UnitCommandTypes } from '@/engine/units/enums/UnitCommandTypes.ts'
 import { createUnitCommand } from '@/engine/units/commands'
+import { overruleContactScript, type ContactScriptState } from '@/engine/units/contactScripts/types.ts'
 import type { BaseCommand } from '@/engine/units/commands/baseCommand.ts'
 
 const DIRECT_VIEW_COMMAND_TYPES = new Set<string>(Object.values(UnitCommandTypes))
@@ -10,6 +11,7 @@ export type DirectViewSendOrderUnit = {
   isRetreat?: boolean
   type?: string
   manualEnvironment: unknown
+  contactScript?: ContactScriptState | null
   setCommands: (commands: BaseCommand<UnitCommandTypes, unknown>[]) => void
 }
 
@@ -36,5 +38,6 @@ export function applyDirectViewSendOrder(
 
   unit.manualEnvironment = null
   unit.setCommands(commands)
+  overruleContactScript(unit)
   return true
 }

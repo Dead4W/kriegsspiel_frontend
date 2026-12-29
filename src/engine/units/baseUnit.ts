@@ -1,3 +1,4 @@
+import { readContactScriptState, type ContactScriptState } from "@/engine/units/contactScripts/types.ts";
 import {
   type commandstate,
   type FormationType,
@@ -164,6 +165,8 @@ export abstract class BaseUnit {
   public directView: boolean = false;
   public isDirectChain: boolean = false;
   public hypothetical: boolean = false;
+  public scripted: boolean = false;
+  public contactScript: ContactScriptState | null = null;
 
   constructor(s: unitstate) {
     this.id = s.id
@@ -196,6 +199,8 @@ export abstract class BaseUnit {
     this.directView = s.directView ?? false
     this.isDirectChain = s.isDirectChain ?? false
     this.hypothetical = s.hypothetical === true
+    this.scripted = s.scripted === true
+    this.contactScript = readContactScriptState(s.contactScript)
     this.refreshAngleFromCommands();
   }
 
@@ -487,6 +492,8 @@ export abstract class BaseUnit {
       directView: this.directView,
       isDirectChain: this.isDirectChain,
       hypothetical: this.hypothetical || undefined,
+      scripted: this.scripted || undefined,
+      contactScript: this.scripted ? this.contactScript : undefined,
 
       activeAbilityType: this.activeAbilityType,
     }

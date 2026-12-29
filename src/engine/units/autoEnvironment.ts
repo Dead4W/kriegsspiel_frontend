@@ -142,17 +142,24 @@ export function resolveEnvironmentForMode(
  * The environment the object map would put a unit in at `pos`, whether or not
  * anyone stands there. The move estimate asks it about ground ahead of a unit.
  */
-export function resolveEnvironmentAtPosition(pos: vec2, mode: EnvMode): string | null {
+export function resolveEnvironmentAtPosition(
+  pos: vec2,
+  mode: EnvMode,
+  ignored?: ReadonlySet<string> | null,
+): string | null {
   const radiusPx = getNearRadiusPx()
-  return resolveEnvironmentForMode(mode, (entities) => hasNearbyEntityAt(pos, entities, radiusPx))
+  return resolveEnvironmentForMode(mode, (entities) => {
+    const allowed = ignored?.size ? entities.filter((entity) => !ignored.has(entity)) : entities
+    return allowed.length > 0 && hasNearbyEntityAt(pos, allowed, radiusPx)
+  })
 }
 
 type UnitCommandQueue = ReturnType<BaseUnit["getCommands"]>
 
 /** Map entities named by `cant_attack_in_<entity>` on this unit type. */
-function getCantAttackInEntities(unit: BaseUnit): Set<string> {
+export function getCantAttackInEntities(unitType: string): Set<string> {
   const entities = new Set<string>()
-  for (const tag of getUnitTypeTags(unit.type)) {
+  for (const tag of getUnitTypeTags(unitType)) {
     const normalized = tag.toLowerCase()
     if (!normalized.startsWith(CANT_ATTACK_IN_PREFIX)) continue
     const entity = normalized.slice(CANT_ATTACK_IN_PREFIX.length).trim()
@@ -177,7 +184,7 @@ function getEntitiesIgnoredWhileAttacking(
   unit: BaseUnit,
   commands: UnitCommandQueue,
 ): Set<string> | null {
-  const blocked = getCantAttackInEntities(unit)
+  const blocked = getCantAttackInEntities(unit.type)
   if (!blocked.size || !hasLiveAttackTarget(unit, commands)) return null
   return blocked
 }
@@ -188,13 +195,7 @@ function resolveEnvironmentForUnit(
   commands: UnitCommandQueue,
 ): string | null {
   const blocked = getEntitiesIgnoredWhileAttacking(unit, commands)
-  if (!blocked) return resolveEnvironmentAtPosition(unit.pos, mode)
-
-  const radiusPx = getNearRadiusPx()
-  return resolveEnvironmentForMode(mode, (entities) => {
-    const allowed = entities.filter((entity) => !blocked.has(entity))
-    return allowed.length > 0 && hasNearbyEntityAt(unit.pos, allowed, radiusPx)
-  })
+  return resolveEnvironmentAtPosition(unit.pos, mode, blocked)
 }
 
 /** Every object-map entity the environment rules can react to. */

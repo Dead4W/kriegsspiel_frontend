@@ -45,3 +45,15 @@ Use **Q / Esc** to close the active order without applying.
 - Attack runs in parallel: a unit can move and attack at the same time.
 - Attack, wait, move, and other commands can be combined in sequence.
 - Keep command queues clean with **C** when plans change quickly.
+
+## Contact scripts
+
+Units raised with the `scripted` flag can be ordered how to act when they meet the enemy out of their general's reach. The umpire's turn carries the script out; while the general has the unit in reach, or after a newer order, it stays out of the way.
+
+- **Hold** - stop, fight, then go on with the previous orders.
+- **Scout** - send a report and fall back without a fight.
+- **Feint** - close in, fire, leave before it costs much.
+- **Support** - go to a nearby friend who is fighting.
+- **Delay** - fire and step back whenever the enemy comes close.
+- **Ambush** - hold fire until the enemy is near.
+- **Withdraw** - break off at once.

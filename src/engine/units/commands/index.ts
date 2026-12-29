@@ -21,6 +21,11 @@ import {
   type RetreatCommandState
 } from "@/engine/units/commands/retreatCommand.ts";
 
+import {
+  ContactScriptCommand,
+  type ContactScriptCommandState
+} from "@/engine/units/commands/contactScriptCommand.ts";
+
 export function initUnitCommand(state: commandstate) {
   switch (state.type) {
     case UnitCommandTypes.Attack:
@@ -35,6 +40,8 @@ export function initUnitCommand(state: commandstate) {
       return new FollowCommand(state.state)
     case UnitCommandTypes.Wait:
       return new WaitCommand(state.state)
+    case UnitCommandTypes.ContactScript:
+      return new ContactScriptCommand(state.state);
     case UnitCommandTypes.Retreat:
       return new RetreatCommand(state.state)
     default:
@@ -43,7 +50,7 @@ export function initUnitCommand(state: commandstate) {
   }
 }
 
-export function createUnitCommand(state: commandstate): BaseCommand<UnitCommandTypes, AttackCommandState | ChangeFormationCommandState | MoveCommandState | WaitCommandState | DeliveryCommandState | FollowCommandState | RetreatCommandState> {
+export function createUnitCommand(state: commandstate): BaseCommand<UnitCommandTypes, AttackCommandState | ChangeFormationCommandState | MoveCommandState | WaitCommandState | DeliveryCommandState | FollowCommandState | RetreatCommandState | ContactScriptCommandState> {
   const cmd = initUnitCommand(state)
   cmd.status = state.status
   return cmd;

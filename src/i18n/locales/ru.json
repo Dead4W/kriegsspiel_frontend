@@ -511,6 +511,7 @@
     "delivery": "Доставка",
     "follow": "Следование",
     "retreat": "Отступление",
+    "contactScript": "При контакте",
     "clear": "Очистить приказы",
     "move_pick": "Назначить точку",
     "damage_modifier": "Модификатор урона",
@@ -524,6 +525,17 @@
     "changeFormation": "Смена построения на «{formation}»",
     "follow": "Следовать на расстоянии {distance} м",
     "retreat": "{action}"
+  },
+  "contact_script": {
+    "report": "{unit}: вижу противника — {seen}",
+    "none": "Без сценария",
+    "hold": "Держать позицию",
+    "scout": "Разведать и отойти с докладом",
+    "feint": "Ложная атака",
+    "support": "Поддержать соседа",
+    "delay": "Отходить с боем",
+    "ambush": "Засада",
+    "withdraw": "Отойти"
   },
   "command_status": {
     "pending": "В очереди",

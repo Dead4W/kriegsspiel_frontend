@@ -7,6 +7,8 @@ import type {WaitCommandState} from "@/engine/units/commands/waitCommand.ts";
 import type {DeliveryCommandState} from "@/engine/units/commands/deliveryCommand.ts";
 import type {FollowCommandState} from "@/engine/units/commands/followCommand.ts";
 import type {RetreatCommandState} from "@/engine/units/commands/retreatCommand.ts";
+import type {ContactScriptCommandState} from "@/engine/units/commands/contactScriptCommand.ts";
+import type {ContactScriptState} from "@/engine/units/contactScripts/types.ts";
 import {CommandStatus} from "@/engine/units/commands/baseCommand.ts";
 import type {MessageLinked} from "@/engine/units/baseUnit.ts";
 import type {UnitHpHistorySample} from "@/engine/units/hpHistory.ts";
@@ -74,6 +76,12 @@ export interface unitstate {
    * of the real force.
    */
   hypothetical?: boolean
+  /**
+   * Acts on a contact script when it meets the enemy out of its general's
+   * reach. Decided when the unit is raised and never afterwards.
+   */
+  scripted?: boolean
+  contactScript?: ContactScriptState | null
 }
 
 export type commandstate =
@@ -84,3 +92,4 @@ export type commandstate =
   | { type: UnitCommandTypes.Delivery; status: CommandStatus; state: DeliveryCommandState }
   | { type: UnitCommandTypes.Follow; status: CommandStatus; state: FollowCommandState }
   | { type: UnitCommandTypes.Retreat; status: CommandStatus; state: RetreatCommandState }
+  | { type: UnitCommandTypes.ContactScript; status: CommandStatus; state: ContactScriptCommandState }

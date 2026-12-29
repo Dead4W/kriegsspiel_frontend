@@ -1,3 +1,8 @@
+[2026-12-29]
+- Units - a side played by an automated participant can raise its units with the `scripted` flag; the server keeps it, and nobody else can set it
+- Orders - `contactScript` tells a scripted unit how to act when it meets the enemy out of its general's reach: hold, scout, feint, support, delay, ambush, withdraw
+- Umpire - contact scripts run in the umpire's turn, stop while the general has the unit in reach, and a new order overrules them
+
 [2026-12-28]
 - Objects Map - railway uses the same movement stats, pathfinding, and 3D rendering as a regular road
 - Water - a unit loses half of its HP only when it really enters or crosses water; standing or marching along the bank costs nothing

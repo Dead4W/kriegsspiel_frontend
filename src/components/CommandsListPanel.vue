@@ -277,6 +277,9 @@ function description(cmd: BaseCommand<any, any>, cmdIndex: number) {
     case UnitCommandTypes.Wait:
       return cmd.getState().state.comment
 
+    case UnitCommandTypes.ContactScript:
+      return t(`contact_script.${state.script ?? 'none'}`)
+
     case UnitCommandTypes.Follow:
       return t('command_desc.follow', {
         distance: state.distanceMeters,

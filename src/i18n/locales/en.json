@@ -507,6 +507,7 @@
     "delivery": "Delivery",
     "follow": "Follow",
     "retreat": "Retreat",
+    "contactScript": "On contact",
     "move_pick": "Move to target",
     "damage_modifier": "Damage modifier",
     "changeFormation": "Change formation",
@@ -519,6 +520,17 @@
     "changeFormation": "Change formation to \"{formation}\"",
     "follow": "Follow within {distance} m",
     "retreat": "{action}"
+  },
+  "contact_script": {
+    "report": "{unit}: enemy in sight — {seen}",
+    "none": "No script",
+    "hold": "Hold the position",
+    "scout": "Scout, report and fall back",
+    "feint": "Feint",
+    "support": "Support a neighbour",
+    "delay": "Fighting withdrawal",
+    "ambush": "Ambush",
+    "withdraw": "Withdraw"
   },
   "command_status": {
     "pending": "In queue",

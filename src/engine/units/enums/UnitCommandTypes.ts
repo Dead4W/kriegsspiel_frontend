@@ -7,4 +7,5 @@ export enum UnitCommandTypes {
   Delivery = 'delivery',
   Follow = 'follow',
   Retreat = 'retreat',
+  ContactScript = 'contactScript',
 }

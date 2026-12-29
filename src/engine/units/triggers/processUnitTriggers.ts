@@ -5,6 +5,7 @@ import { Team } from "@/enums/teamKeys.ts";
 import { createUnitTrigger } from "./index.ts";
 import type { TriggerContext, TriggerEventPayload } from "./types.ts";
 import { UnitTriggerTypes } from "./UnitTriggerTypes.ts";
+import { hasContactScript, runContactScript } from "@/engine/units/contactScripts/runContactScript.ts";
 
 const previousVisibleEnemiesByWorld = new WeakMap<world, Map<string, Set<string>>>();
 
@@ -82,16 +83,20 @@ export function processUnitTriggers(worldInstance: world) {
       newlyVisibleEnemies,
     };
 
+    // The script is the answer to a contact, so nobody else is asked for one.
+    const answersItself = hasContactScript(unit);
+    runContactScript(ctx);
+
     let didTrigger = false;
     const installed = unit.getTriggerObjects();
     const installedTypes = new Set(installed.map((trigger) => trigger.type));
     const triggers = [
-      ...installedTypes.has(UnitTriggerTypes.OnEnemy)
+      ...(answersItself || installedTypes.has(UnitTriggerTypes.OnEnemy)
         ? []
-        : [createUnitTrigger({ type: UnitTriggerTypes.OnEnemy })],
-      ...installedTypes.has(UnitTriggerTypes.OnAttacked)
+        : [createUnitTrigger({ type: UnitTriggerTypes.OnEnemy })]),
+      ...(answersItself || installedTypes.has(UnitTriggerTypes.OnAttacked)
         ? []
-        : [createUnitTrigger({ type: UnitTriggerTypes.OnAttacked })],
+        : [createUnitTrigger({ type: UnitTriggerTypes.OnAttacked })]),
       ...installed,
     ];
     for (const trigger of triggers) {

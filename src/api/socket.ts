@@ -9,7 +9,7 @@ import {Team} from "@/enums/teamKeys.ts";
 import type {unsub} from "@/engine/events.ts";
 import type {BattleLogEntry} from "@/engine/types/logType.ts";
 import type {PaintStroke} from "@/engine/types/paintTypes.ts";
-import type {vec2} from "@/engine/types.ts";
+import type {Ruler} from "@/engine/types/rulerTypes.ts";
 import type {Weather} from "@/engine/resourcePack/weather.ts";
 import type {ConnectionInfo} from "@/engine/types/connectionTypes.ts";
 import type {DirectViewObjectState} from "@/engine/types/directViewObjects.ts";
@@ -19,6 +19,7 @@ import {
   isHistoricalPaintStroke,
   resolvePaintTimelineStart,
 } from "@/engine/world/paintPlayback.ts";
+import { canWriteGameState } from "@/game/roomGuards.ts";
 import { applyRoomMatchSchedule, markWarStarted } from "@/game/matchSchedule.ts";
 import { prepareIncomingUnitUpdate } from "@/engine/world/remoteUnitIngest.ts";
 
@@ -40,7 +41,7 @@ export type OutMessage =
   | { type: 'unit-remove'; data: uuid[] }
   | { type: 'paint_add'; data: PaintStroke }
   | { type: 'paint_undo'; data: { id: string } }
-  | { type: 'ruler'; data: { points: vec2[] } }
+  | { type: 'ruler'; data: Ruler }
   | { type: 'chat'; data: ChatMessage; meta?: {ignore?: boolean} }
   | { type: 'chat_edit'; data: { id: uuid; text: string } }
   | {
@@ -98,6 +99,7 @@ const DEMO_BLOCKED_INCOMING_TYPES = new Set<OutMessage['type']>([
   'unit-remove',
   'paint_add',
   'paint_undo',
+  'ruler',
   'cursor',
   'skip_time',
   'set_stage',
@@ -416,6 +418,12 @@ export class GameSocket {
       })),
     ];
 
+    // От зрителя сервер принимает только курсор: его линейка остаётся локальной.
+    if (canWriteGameState()) {
+      for (const ruler of this.world.rulers.takeOutgoing()) {
+        messages.push({ type: 'ruler', data: ruler })
+      }
+    }
     if (cursor) {
       messages.push({
         type: 'cursor',
@@ -794,6 +802,8 @@ export class GameSocket {
           }
         } else if (m.type === 'paint_undo') {
           this.world.removePaintStrokeById(m.data.id)
+        } else if (m.type === 'ruler') {
+          this.world.rulers.applyRemote(m.data)
         } else if (m.type === 'skip_time_success') {
           this.world.events.emit('changed', {reason: 'skip_time_success'})
         }

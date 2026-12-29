@@ -2,8 +2,9 @@ import type {unitstate, uuid} from '@/engine/units/types'
 import {emitter} from '../events'
 import {camera} from './camera'
 import {unitregistry} from './unitregistry'
-import {overlaystate} from "@/engine/world/overlay.ts";
+import {type OverlayChannel, overlaystate} from "@/engine/world/overlay.ts";
 import {paintstate} from "@/engine/world/paint.ts";
+import {rulerstate} from "@/engine/world/ruler.ts";
 import type {OverlayItem} from "@/engine/types/overlayTypes.ts";
 import type {PaintStroke} from "@/engine/types/paintTypes.ts";
 import type {mapmeta, vec2} from "@/engine/types.ts";
@@ -221,6 +222,8 @@ export class world {
 
   paint = new paintstate()
 
+  rulers = new rulerstate()
+
   messages = new messageregistry()
 
   cursor = new cursorregistry()
@@ -293,18 +296,13 @@ export class world {
     this.camera.setBounds(getActiveZoneCameraBounds(this.stage))
   }
 
-  setOverlay(item: OverlayItem[]) {
-    this.overlay.set(item)
+  setOverlay(channel: OverlayChannel, items: OverlayItem[]) {
+    this.overlay.set(channel, items)
     this.events.emit('changed', { reason: 'overlay' })
   }
 
-  addOverlay(item: OverlayItem) {
-    this.overlay.add(item)
-    this.events.emit('changed', { reason: 'overlay' })
-  }
-
-  clearOverlay() {
-    this.overlay.clear()
+  clearOverlay(channel: OverlayChannel) {
+    this.overlay.clear(channel)
     this.events.emit('changed', { reason: 'overlay' })
   }
 
@@ -912,7 +910,9 @@ export class world {
   clear() {
     this.units = new unitregistry()
     this.directViewObjects.value = []
-    this.clearOverlay()
+    this.overlay.clearAll()
+    this.rulers.clear()
+    this.events.emit('changed', { reason: 'overlay' })
     // this.messages = new messageregistry()
     this.cursor = new cursorregistry()
     this.logs.value = []

@@ -74,11 +74,11 @@ function rebuildOverlay() {
   })
 
   if (!items.length) {
-    window.ROOM_WORLD.clearOverlay()
+    window.ROOM_WORLD.clearOverlay('command')
     return
   }
 
-  window.ROOM_WORLD.setOverlay(items)
+  window.ROOM_WORLD.setOverlay('command', items)
 }
 
 /* ================= LIFE CYCLE ================= */
@@ -88,7 +88,7 @@ let unsubscribe: unsub
 function cleanup() {
   messengers.value = []
   targets.value = []
-  window.ROOM_WORLD.clearOverlay()
+  window.ROOM_WORLD.clearOverlay('command')
   unsubscribe?.()
 }
 

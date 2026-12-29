@@ -257,7 +257,7 @@ export function bindUnitInteraction(
         }
       }
 
-      w.overlay.set([
+      w.overlay.set('selection', [
         {
           type: 'rect',
           from: startWorld,
@@ -597,7 +597,7 @@ export function bindUnitInteraction(
      dirty = false
      mode = 'idle'
 
-     w.overlay.clear()
+     w.overlay.clear('selection')
      if (pointerId != null) {
        releasePointer(canvas, pointerId)
      }
@@ -621,7 +621,8 @@ export function bindUnitInteraction(
       w.units.remove(u.id)
     }
 
-    w.overlay.clear()
+    w.overlay.clear('selection')
+    w.overlay.clear('command')
     w.events.emit('changed', { reason: 'delete' })
   }
 

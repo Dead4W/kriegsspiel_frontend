@@ -9,6 +9,7 @@
 - Unit limit - the room can use a shop instead of static limits: each side gets points, each unit type has a cost and an optional maximum; the general costs nothing and keeps a static limit. Set when creating a room or in the umpire's settings during planning
 - Briefing - a toolbar button next to help reopens the briefing and the unit limits at any stage
 - 2D map - a light coordinate grid every 100 map pixels with small labels in the cell corners that scale with the map (lines get sparser and labels hide when zoomed far out); the cursor coordinates in the bottom left corner are always shown, not only in debug mode
+- Ruler - measurements are visible to the same people who see your drawings, live; the umpire can share a ruler with the players. Rulers are not saved: they disappear when the tool is closed or the owner disconnects
 
 [2026-12-28]
 - Objects Map - railway uses the same movement stats, pathfinding, and 3D rendering as a regular road

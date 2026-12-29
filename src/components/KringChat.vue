@@ -659,7 +659,7 @@ function send() {
 
 function clearRoute() {
   routePoints.value = []
-  window.ROOM_WORLD.clearOverlay()
+  window.ROOM_WORLD.clearOverlay('chat-route')
 }
 
 function setQuote(messageId: uuid | null) {
@@ -698,7 +698,7 @@ function redrawRoutePreview() {
     || !canCaptureRoute()
     || (!isRouteCaptureEnabled.value && routePoints.value.length === 0)
   ) {
-    window.ROOM_WORLD.clearOverlay()
+    window.ROOM_WORLD.clearOverlay('chat-route')
     return
   }
 
@@ -706,7 +706,7 @@ function redrawRoutePreview() {
   const route: Array<{ x: number; y: number }> = [...manualRoute]
 
   if (!route.length) {
-    window.ROOM_WORLD.clearOverlay()
+    window.ROOM_WORLD.clearOverlay('chat-route')
     return
   }
 
@@ -726,7 +726,7 @@ function redrawRoutePreview() {
     })
     prev = point
   }
-  window.ROOM_WORLD.setOverlay(overlay)
+  window.ROOM_WORLD.setOverlay('chat-route', overlay)
 }
 
 function onGlobalPointerDown(event: PointerEvent) {

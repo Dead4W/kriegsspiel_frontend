@@ -390,10 +390,10 @@ function rebuildMoveOverlay() {
   });
 
   if (!items.length) {
-    window.ROOM_WORLD.clearOverlay();
+    window.ROOM_WORLD.clearOverlay("command");
     return;
   }
-  window.ROOM_WORLD.setOverlay(items);
+  window.ROOM_WORLD.setOverlay("command", items);
 }
 
 function confirm() {
@@ -436,7 +436,7 @@ function cleanup() {
   movingUnits.value = [];
   targets.value = [];
   isPatrol.value = false;
-  window.ROOM_WORLD.clearOverlay();
+  window.ROOM_WORLD.clearOverlay("command");
   emit("close");
 }
 
@@ -468,7 +468,7 @@ onUnmounted(() => {
   movingUnits.value = [];
   targets.value = [];
   window.removeEventListener("pointerdown", onPointerDown);
-  window.ROOM_WORLD.clearOverlay();
+  window.ROOM_WORLD.clearOverlay("command");
   window.INPUT.IGNORE_DRAG = false;
   stopEnvMenuTracking();
 });

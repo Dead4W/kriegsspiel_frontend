@@ -3,6 +3,7 @@ import { maplayer } from './maplayer'
 import { GridLayer } from './gridlayer'
 import { unitlayer } from './unitlayer'
 import { overlaylayer } from './overlaylayer'
+import { RulerLayer } from './rulerlayer'
 import {cursorlayer} from "@/engine/2d/render/cursorlayer.ts";
 import {debugPerformance} from "@/engine/debugPerformance.ts";
 import {WeatherLayer} from "@/engine/2d/render/weatherlayer.ts";
@@ -21,6 +22,7 @@ export class canvasrenderer {
   private grid = new GridLayer()
   private units = new unitlayer()
   private overlay = new overlaylayer();
+  private ruler = new RulerLayer();
   private cursor = new cursorlayer();
   private weather = new WeatherLayer();
   private paint = new PaintLayer();
@@ -110,6 +112,9 @@ export class canvasrenderer {
         debugPerformance('overlay.draw', () => {
           this.overlay.draw(this.ctx, w)
         })
+        debugPerformance('ruler.draw', () => {
+          this.ruler.draw(this.ctx, w)
+        })
       } finally {
         releaseClip()
       }
@@ -133,7 +138,7 @@ export class canvasrenderer {
         releaseClip()
       }
 
-      this.overlay.drawCursorCoords(this.overlayCtx, w)
+      this.cursor.drawCoords(this.overlayCtx, w)
     })
   }
 

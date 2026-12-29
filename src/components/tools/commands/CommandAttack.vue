@@ -162,7 +162,7 @@ function confirm() {
   targets.value = []
   selectedAbilities.value = []
 
-  window.ROOM_WORLD.clearOverlay()
+  window.ROOM_WORLD.clearOverlay('command')
   emit('close')
   window.ROOM_WORLD.events.emit('changed', { reason: 'unit' })
 
@@ -173,7 +173,7 @@ function confirm() {
 
 function rebuildAttackOverlay() {
   if (!attackers.value.length) {
-    window.ROOM_WORLD.clearOverlay()
+    window.ROOM_WORLD.clearOverlay('command')
     return
   }
 
@@ -187,7 +187,7 @@ function rebuildAttackOverlay() {
     metersPerPixel: window.ROOM_WORLD.map.metersPerPixel,
   })
 
-  window.ROOM_WORLD.setOverlay(items)
+  window.ROOM_WORLD.setOverlay('command', items)
 }
 watch(
   () => radiusModifier.value,
@@ -263,7 +263,7 @@ onUnmounted(() => {
   unsubscribe();
 
   window.ROOM_WORLD.events.off('changed', syncTargets)
-  window.ROOM_WORLD.clearOverlay()
+  window.ROOM_WORLD.clearOverlay('command')
 
   window.removeEventListener('pointerdown', onPointerDown, true)
 })

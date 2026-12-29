@@ -1,5 +1,6 @@
 import type {MoveFrame, vec2} from "@/engine/types.ts";
-import {samplePath} from "@/engine/world/pathPlayback.ts";
+import {appendPath, samplePath} from "@/engine/world/pathPlayback.ts";
+import {type PacketTimeline, playbackclock} from "@/engine/world/playbackClock.ts";
 import type {Team} from "@/enums/teamKeys.ts";
 
 export type CursorObject = {
@@ -8,6 +9,8 @@ export type CursorObject = {
   frames: MoveFrame[],
   lastSeen: number,
   pos: vec2
+  /** Нет у клиентов со старой версией: их пакеты играются с момента прихода */
+  timeline?: PacketTimeline
 }
 
 export class cursorregistry {
@@ -16,7 +19,10 @@ export class cursorregistry {
   private moveFrames: MoveFrame[] = [];
   private hasUnsampledMove = false;
   private lastSentPos: vec2 | null = null;
-  private remoteCursors = new Map<string, { cursor: CursorObject, receivedAt: number }>();
+  /** path — на шкале времени отправителя (cursor.timeline) */
+  private remoteCursors = new Map<string, { cursor: CursorObject, path: MoveFrame[] }>();
+
+  constructor(private readonly clock = new playbackclock()) {}
 
   // Local cursor
 
@@ -67,13 +73,25 @@ export class cursorregistry {
   // Remote cursors
 
   upsertRemoteCursor(cursor: CursorObject, now = performance.now()) {
-    this.remoteCursors.set(cursor.name, { cursor, receivedAt: now })
+    const { timeline } = cursor
+    if (timeline) this.clock.receive(timeline, now)
+
+    const existing = this.remoteCursors.get(cursor.name)
+    // У другого клиента того же игрока своя шкала, продолжать старую нельзя.
+    const isContinued = !!timeline && existing?.cursor.timeline?.id === timeline.id
+    const path = appendPath(
+      isContinued ? existing.path : [],
+      cursor.frames,
+      timeline?.startedAt ?? now,
+      this.clock.timeOf(timeline?.id, now),
+    )
+    this.remoteCursors.set(cursor.name, { cursor, path })
   }
 
   getRemoteCursors(now = performance.now()): CursorObject[] {
-    return [...this.remoteCursors.values()].map(({ cursor, receivedAt }) => ({
+    return [...this.remoteCursors.values()].map(({ cursor, path }) => ({
       ...cursor,
-      pos: samplePath(cursor.frames, now - receivedAt) ?? cursor.pos,
+      pos: samplePath(path, this.clock.timeOf(cursor.timeline?.id, now)) ?? cursor.pos,
     }))
   }
 }

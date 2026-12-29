@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { RULER_HEARTBEAT_MS, RULER_TTL_MS, rulerstate } from "@/engine/world/ruler";
 import { cursorregistry } from "@/engine/world/cursorregistry";
+import { playbackclock } from "@/engine/world/playbackClock";
 import { overlaystate } from "@/engine/world/overlay";
 import { buildRulerShapes } from "@/engine/2d/render/rulerlayer";
 import { Team } from "@/enums/teamKeys";
@@ -55,8 +56,9 @@ describe("ruler sync", () => {
   it("replays the ruler end exactly at the cursor, across batches", () => {
     const cursor = new cursorregistry();
     const rulers = new rulerstate();
-    const remoteCursor = new cursorregistry();
-    const remoteRulers = new rulerstate();
+    const clock = new playbackclock();
+    const remoteCursor = new cursorregistry(clock);
+    const remoteRulers = new rulerstate(clock);
     const LATENCY = 80;
     const pointerAt = (t: number) => ({ x: t, y: Math.sin(t / 100) * 200 });
 
@@ -77,8 +79,9 @@ describe("ruler sync", () => {
       }
       const move = cursor.takeMoveFrames(batchStart, now)!;
       const packets = rulers.takeOutgoing(batchStart, move.frames, now);
-      remoteCursor.upsertRemoteCursor(move, now + LATENCY);
-      for (const packet of packets) remoteRulers.applyRemote(packet, now + LATENCY);
+      const timeline = { id: "p", startedAt: batchStart, sentAt: now };
+      for (const packet of packets) remoteRulers.applyRemote({ ...packet, timeline }, now + LATENCY);
+      remoteCursor.upsertRemoteCursor({ ...move, timeline }, now + LATENCY);
       for (let t = 0; t < 500; t += 7) compare(now + LATENCY + t);
     }
     expect(compared).toBeGreaterThan(200);

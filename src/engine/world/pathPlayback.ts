@@ -17,3 +17,24 @@ export function samplePath(path: MoveFrame[], elapsed: number): vec2 | null {
     y: a.pos.y + (b.pos.y - a.pos.y) * progress,
   }
 }
+
+/**
+ * Продолжает траекторию кадрами нового пакета, не отбрасывая непроигранные.
+ * @param startedAt начало пакета на шкале траектории
+ * @param playedUntil уже показанное раньше этого момента больше не нужно
+ */
+export function appendPath(
+  path: MoveFrame[],
+  frames: MoveFrame[],
+  startedAt: number,
+  playedUntil: number,
+): MoveFrame[] {
+  // Последний показанный кадр остаётся: от него идёт движение к следующему.
+  const nextIndex = path.findIndex((frame) => frame.t > playedUntil)
+  const result = path.slice(Math.max(0, (nextIndex === -1 ? path.length : nextIndex) - 1))
+  for (const { t, pos } of frames) {
+    // Date.now() целый, поэтому соседние пакеты могут перекрыться на миллисекунду.
+    result.push({ t: Math.max(startedAt + t, result[result.length - 1]?.t ?? -Infinity), pos })
+  }
+  return result
+}

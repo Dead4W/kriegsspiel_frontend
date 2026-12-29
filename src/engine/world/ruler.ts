@@ -1,6 +1,7 @@
 import type {MoveFrame, vec2} from "@/engine/types.ts";
 import type {Ruler, RulerPacket} from "@/engine/types/rulerTypes.ts";
-import {samplePath} from "@/engine/world/pathPlayback.ts";
+import {appendPath, samplePath} from "@/engine/world/pathPlayback.ts";
+import {playbackclock} from "@/engine/world/playbackClock.ts";
 
 /**
  * Сервер линейки не хранит, поэтому владелец периодически повторяет свою:
@@ -12,7 +13,12 @@ export const RULER_TTL_MS = 15_000
 
 type RemoteRuler = {
   packet: RulerPacket
-  receivedAt: number
+  /** Дальше — на шкале времени отправителя (packet.timeline) */
+  path: MoveFrame[]
+  /** Когда поставлена каждая из точек packet.points */
+  pointTimes: number[]
+  removedAt: number
+  /** На шкале получателя */
   expiresAt: number
 }
 
@@ -24,6 +30,8 @@ export class rulerstate {
   private unsentPointTimes: number[] = []
   private removals: { ruler: Ruler; at: number }[] = []
   private remote = new Map<string, RemoteRuler>()
+
+  constructor(private readonly clock = new playbackclock()) {}
 
   // Своя линейка
 
@@ -92,21 +100,36 @@ export class rulerstate {
   // Чужие линейки
 
   applyRemote(packet: RulerPacket, now = performance.now()) {
+    const { timeline } = packet
+    if (timeline) this.clock.receive(timeline, now)
+    const startedAt = timeline?.startedAt ?? now
+    const existing = this.remote.get(packet.id)
+
     if (packet.removedAt !== undefined) {
-      const existing = this.remote.get(packet.id)
-      if (existing) existing.expiresAt = now + packet.removedAt
+      if (existing) existing.removedAt = startedAt + packet.removedAt
       return
     }
-    this.remote.set(packet.id, { packet, receivedAt: now, expiresAt: now + RULER_TTL_MS })
+
+    const addedAt = packet.addedAt.map((t) => startedAt + t)
+    const knownTimes = existing?.pointTimes ?? []
+    const pointTimes = packet.points.map((_, i) =>
+      addedAt[i - (packet.points.length - addedAt.length)] ?? knownTimes[i] ?? -Infinity
+    )
+    // Курсор стоял: конец линейки там, где указан, а без него её незачем вести.
+    const frames = packet.path.length || !packet.preview ? packet.path : [{ t: 0, pos: packet.preview }]
+    const path = frames.length
+      ? appendPath(existing?.path ?? [], frames, startedAt, this.clock.timeOf(timeline?.id, now))
+      : []
+    this.remote.set(packet.id, {
+      packet, path, pointTimes, removedAt: Infinity, expiresAt: now + RULER_TTL_MS,
+    })
   }
 
-  private remoteAt({ packet, receivedAt }: RemoteRuler, now: number): Ruler {
-    const elapsed = now - receivedAt
-    const notYetAdded = packet.addedAt.filter((t) => t > elapsed).length
+  private remoteAt({ packet, path, pointTimes }: RemoteRuler, time: number): Ruler {
     return {
       id: packet.id,
-      points: packet.points.slice(0, packet.points.length - notYetAdded),
-      preview: samplePath(packet.path, elapsed) ?? packet.preview,
+      points: packet.points.filter((_, i) => pointTimes[i]! <= time),
+      preview: samplePath(path, time),
     }
   }
 
@@ -114,11 +137,12 @@ export class rulerstate {
   list(now = performance.now()): Ruler[] {
     const rulers: Ruler[] = []
     for (const [id, remote] of this.remote) {
-      if (now >= remote.expiresAt) {
+      const time = this.clock.timeOf(remote.packet.timeline?.id, now)
+      if (now >= remote.expiresAt || time >= remote.removedAt) {
         this.remote.delete(id)
         continue
       }
-      rulers.push(this.remoteAt(remote, now))
+      rulers.push(this.remoteAt(remote, time))
     }
     if (this.local) rulers.push(this.local)
     return rulers

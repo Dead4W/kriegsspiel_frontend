@@ -419,6 +419,8 @@ export class GameSocket {
     const batchStart = Math.max(this.lastSyncAt, now - GameSocket.MAX_BATCH_MS)
     this.lastSyncAt = now
     const cursor = this.world.cursor.takeMoveFrames(batchStart, now);
+    const sentAt = Date.now()
+    const timeline = { id: window.CLIENT_ID, startedAt: sentAt - (now - batchStart), sentAt }
 
     const messages = dirtyPaintStrokes.map<OutMessage>(s => ({
       type: 'paint_add',
@@ -428,13 +430,13 @@ export class GameSocket {
     // От зрителя сервер принимает только курсор: его линейка остаётся локальной.
     if (canWriteGameState()) {
       for (const ruler of this.world.rulers.takeOutgoing(batchStart, cursor?.frames ?? [], now)) {
-        messages.push({ type: 'ruler', data: ruler })
+        messages.push({ type: 'ruler', data: { ...ruler, timeline } })
       }
     }
     if (cursor) {
       messages.push({
         type: 'cursor',
-        data: cursor,
+        data: { ...cursor, timeline },
       });
     }
     return messages
@@ -536,10 +538,18 @@ export class GameSocket {
     }
     this.world.addPaintStroke(animatedStroke, 'remote')
 
+    // Линия идёт по тем же часам, что и курсор, который её рисует.
+    const { playback } = this.world
+    const lag = playback.has(stroke.ownerId)
+      ? timelineStart - playback.timeOf(stroke.ownerId, playbackStartedAt)
+      : 0
+    // Больше секунды — часы не от этого штриха: играем с момента прихода.
+    const startAt = playbackStartedAt + (Math.abs(lag) <= 1_000 ? lag : 0)
+
     let animationFrame = 0
     const tick = (now: number) => {
       this.paintAnimationFrames.delete(animationFrame)
-      const playbackTime = getPaintPlaybackTime(timelineStart, playbackStartedAt, now)
+      const playbackTime = getPaintPlaybackTime(timelineStart, startAt, now)
 
       if (playbackTime >= pointTimes[pointCount - 1]!) {
         animatedStroke.points = targetPoints

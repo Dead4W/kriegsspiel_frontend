@@ -1,4 +1,5 @@
 import type {MoveFrame, vec2} from "@/engine/types.ts";
+import type {PacketTimeline} from "@/engine/world/playbackClock.ts";
 
 export type Ruler = {
   /** Меняется при каждом новом измерении; по нему же линейка удаляется */
@@ -19,4 +20,6 @@ export type RulerPacket = Ruler & {
   addedAt: number[]
   /** Линейка убрана в этот момент */
   removedAt?: number
+  /** Нет у клиентов со старой версией: их пакеты играются с момента прихода */
+  timeline?: PacketTimeline
 }

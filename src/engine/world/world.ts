@@ -1,3 +1,4 @@
+import {playbackclock} from "@/engine/world/playbackClock.ts";
 import type {unitstate, uuid} from '@/engine/units/types'
 import {emitter} from '../events'
 import {camera} from './camera'
@@ -221,11 +222,14 @@ export class world {
 
   paint = new paintstate()
 
-  rulers = new rulerstate()
+  /** Общие часы: курсор, линейка и рисование игрока не расходятся на экране */
+  playback = new playbackclock()
+
+  rulers = new rulerstate(this.playback)
 
   messages = new messageregistry()
 
-  cursor = new cursorregistry()
+  cursor = new cursorregistry(this.playback)
 
   directViewObjects: Ref<DirectViewObjectState[]> = ref<DirectViewObjectState[]>([])
 
@@ -913,7 +917,7 @@ export class world {
     this.rulers.clear()
     this.events.emit('changed', { reason: 'overlay' })
     // this.messages = new messageregistry()
-    this.cursor = new cursorregistry()
+    this.cursor = new cursorregistry(this.playback)
     this.logs.value = []
   }
 

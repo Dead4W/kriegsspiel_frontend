@@ -10,7 +10,7 @@ import { RetreatCommand } from "@/engine/units/commands/retreatCommand";
 import { applyDirectViewSendOrder } from "@/engine/units/directViewSendOrder";
 import { cancelFormationChange, getOngoingFormationChange } from "@/engine/units/formationChange";
 import { processUnitCommands } from "@/engine/world/runTurnStep";
-import { fatigueDelta } from "@/engine/units/fatigue";
+import { fatigueDelta, getFatigueRatesPerMinute } from "@/engine/units/fatigue";
 import { applyChangeFormationOrder } from "@/game/commands/changeFormation";
 import defaultResourcePack from "../../../../public/assets/default_resourcepack.json";
 
@@ -131,6 +131,19 @@ describe("rest formation", () => {
     minutes(31);
     expect(unit.getFormation()).toBe("springing");
     expect(unit.pos.x).toBeGreaterThan(300);
+  });
+
+  it("reports the rate of tiredness for what the unit is doing now", () => {
+    const unit = place();
+    expect(getFatigueRatesPerMinute(unit)).toEqual({ gain: 0, recovery: 1 / 60 });
+    move(unit, 900);
+    expect(getFatigueRatesPerMinute(unit).gain).toBeCloseTo(2 / 60);
+    expect(getFatigueRatesPerMinute(unit).recovery).toBe(0);
+    unit.clearCommands();
+    unit.setFormation("rest");
+    expect(getFatigueRatesPerMinute(unit).recovery).toBeCloseTo(2 / 60);
+    move(unit, 900);
+    expect(getFatigueRatesPerMinute(unit).gain).toBe(0);
   });
 
   it("does not hold a routed unit", () => {

@@ -744,6 +744,8 @@
     "morale": "Morale",
     "ammo": "Ammo",
     "fatigue": "Fatigue",
+    "fatigue_gain_per_min": "Fatigue gain (per min)",
+    "fatigue_recovery_per_min": "Fatigue recovery (per min)",
     "speed": "Speed",
     "speed_m_per_min": "Speed (meters/min)",
     "takeDamageMod": "Take damage",

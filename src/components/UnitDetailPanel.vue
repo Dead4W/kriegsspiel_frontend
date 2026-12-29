@@ -8,6 +8,8 @@ import {clamp} from "@/engine/math.ts";
 import {CLIENT_SETTING_KEYS} from "@/enums/clientSettingsKeys.ts";
 import { canWriteGameState, isAdminOrSpectatorTeam, isAdminTeam, isUnitFatigueShown } from "@/game/roomGuards.ts";
 import { getFatigueConfig } from '@/engine/resourcePack/fatigue'
+import { getFatigueRatesPerMinute } from '@/engine/units/fatigue'
+import { canPlayerUseDirectViewOrder } from '@/engine/units/directViewOrderRules'
 import { isSuppressionShown } from '@/engine/units/suppression'
 import { SUPPRESSION_ICON } from '@/engine/assets/icons'
 import { getEnvironmentIcon } from '@/engine/resourcePack/environment'
@@ -159,6 +161,19 @@ function isEnabledAmmo() {
 
 function isEnabledFatigue() {
   return !!unit.value && isUnitFatigueShown(unit.value)
+}
+
+/** Read off the unit's orders, so shown only to those who have them. */
+const fatigueRates = computed(() => {
+  refreshKey.value
+  if (!isEnabledFatigue()) return null
+  const target = unit.value as BaseUnit
+  if (!isAdminOrSpectatorTeam() && !canPlayerUseDirectViewOrder([target])) return null
+  return getFatigueRatesPerMinute(target)
+})
+
+function formatFatigueRate(value: number, sign: string) {
+  return value > 0 ? `${sign}${value.toFixed(3)}` : '0'
 }
 
 function formatHpLost(value: number) {
@@ -336,6 +351,21 @@ onUnmounted(() => {
             <div class="fill" :style="fatigueBarStyle(unit.fatigue)" />
           </div>
         </div>
+
+        <template v-if="fatigueRates">
+          <div class="stat">
+            <label>{{ t('stat.fatigue_gain_per_min') }}</label>
+            <span :class="{ 'fatigue-gain': fatigueRates.gain > 0 }">
+              {{ formatFatigueRate(fatigueRates.gain, '+') }}
+            </span>
+          </div>
+          <div class="stat">
+            <label>{{ t('stat.fatigue_recovery_per_min') }}</label>
+            <span :class="{ 'fatigue-recovery': fatigueRates.recovery > 0 }">
+              {{ formatFatigueRate(fatigueRates.recovery, '−') }}
+            </span>
+          </div>
+        </template>
 
         <!-- MORALE -->
         <div class="stat" v-if="isAdminTeam()">
@@ -709,4 +739,11 @@ onUnmounted(() => {
   transform: rotate(180deg);
 }
 
+.stat .fatigue-gain {
+  color: #ef4444;
+}
+
+.stat .fatigue-recovery {
+  color: #22c55e;
+}
 </style>

@@ -750,6 +750,8 @@
     "morale": "Мораль",
     "ammo": "Патроны",
     "fatigue": "Усталость",
+    "fatigue_gain_per_min": "Рост усталости (в мин)",
+    "fatigue_recovery_per_min": "Восстановление усталости (в мин)",
     "speed": "Скорость",
     "speed_m_per_min": "Скорость (метр/мин)",
     "takeDamageMod": "Вход. урон",

@@ -57,12 +57,23 @@ function getMarchFormation(unit: BaseUnit): FormationType {
   return hasFormationTag(formation, 'cant_move') ? 'default' : formation
 }
 
-/** Whether the unit is busy changing formation, so its moves wait their turn. */
-export function isChangingFormation(unit: BaseUnit, commands: UnitCommands): boolean {
-  const current = commands.find((command) => (
+/** The command whose turn it is, leaving aside those that run alongside. */
+function getCurrentCommand(unit: BaseUnit, commands: UnitCommands) {
+  return commands.find((command) => (
     !PARALLEL_COMMAND_TYPES.includes(command.type) && !command.isFinished(unit)
   ))
-  return current?.type === UnitCommandTypes.ChangeFormation
+}
+
+/** Whether the unit is busy changing formation, so its moves wait their turn. */
+export function isChangingFormation(unit: BaseUnit, commands: UnitCommands): boolean {
+  return getCurrentCommand(unit, commands)?.type === UnitCommandTypes.ChangeFormation
+}
+
+/** The move the unit is walking now, if nothing in its queue or formation holds it. */
+export function getCurrentMove(unit: BaseUnit, commands: UnitCommands) {
+  const current = getCurrentCommand(unit, commands)
+  if (current?.type !== UnitCommandTypes.Move) return null
+  return hasFormationTag(unit.getFormation(), 'cant_move') && !unit.isRetreat ? null : current
 }
 
 /** The formation the unit will be in once its queue is done. */

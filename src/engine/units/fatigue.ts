@@ -2,10 +2,11 @@ import { clamp } from '@/engine/math'
 import { getFatigueConfig } from '@/engine/resourcePack/fatigue'
 import { getEnvironmentNumberParam } from '@/engine/resourcePack/environment'
 import { getFormationFatigueRecoveryMult, getFormationMultipliers } from '@/engine/resourcePack/formations'
-import { getOngoingFormationChange } from '@/engine/units/formationChange'
+import { getCurrentMove, getOngoingFormationChange } from '@/engine/units/formationChange'
 import { getUnitNumberParam } from '@/engine/resourcePack/units'
 import { getAbilityMultipliers } from '@/engine/units/modifiers/UnitAbilityModifiers'
 import type { BaseUnit } from '@/engine/units/baseUnit'
+import { UnitCommandTypes } from '@/engine/units/enums/UnitCommandTypes'
 import type { FormationType } from '@/engine/units/types'
 
 export type FatigueStep = {
@@ -90,6 +91,30 @@ export function fatigueDelta(unit: BaseUnit, dtSeconds: number, step: FatigueSte
   }
 
   return delta
+}
+
+function commandAbilityIds(command: { getState(): { state: unknown } } | null | undefined): string[] {
+  const abilities = (command?.getState().state as { abilities?: unknown } | undefined)?.abilities
+  return Array.isArray(abilities) ? abilities.map(String) : []
+}
+
+/**
+ * Points of tiredness a unit gains and loses per game minute at what its queue
+ * has it doing now. One of the two is always zero.
+ */
+export function getFatigueRatesPerMinute(unit: BaseUnit): { gain: number; recovery: number } {
+  const commands = unit.getCommands()
+  const move = getCurrentMove(unit, commands)
+  const attack = commands.find((command) => (
+    command.type === UnitCommandTypes.Attack && !command.isFinished(unit)
+  ))
+  const delta = fatigueDelta(unit, 60, {
+    didMove: Boolean(move),
+    isAttacking: Boolean(attack),
+    moveAbilityIds: commandAbilityIds(move),
+    attackAbilityIds: commandAbilityIds(attack),
+  })
+  return { gain: Math.max(0, delta), recovery: Math.max(0, -delta) }
 }
 
 /** What tiredness does to what a unit hits for. */

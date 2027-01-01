@@ -1,3 +1,6 @@
+[2027-01-02]
+- Server - backend rewritten from PHP (Laravel) to Rust
+
 [2026-12-29]
 - Formations - add camp (rest): 50% damage, x2 fatigue recovery that does not stack with houses; 30 minutes to enter or leave, moves wait in the queue, attacks do not
 - Orders - fix follow: units walk after their target again

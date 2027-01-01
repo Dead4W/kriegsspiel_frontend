@@ -77,11 +77,11 @@ useHead(() => ({
           </li>
           <li>
             <a
-              href="https://github.com/Dead4W/kriegsspiel_backend/"
+              href="https://github.com/Dead4W/kriegsspiel_backend_rust"
               target="_blank"
               rel="noopener noreferrer"
             >
-              Backend (PHP Laravel)
+              Backend (Rust)
             </a>
           </li>
         </ul>

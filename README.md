@@ -5,7 +5,7 @@ https://kriegsspiel.io/
 
 ## Related
 
-- **Backend**: [kriegsspiel_backend](https://github.com/Dead4W/kriegsspiel_backend/) — Laravel API and game server
+- **Backend**: [kriegsspiel_backend_rust](https://github.com/Dead4W/kriegsspiel_backend_rust) — Rust API and game server
 - **Resource pack format**: [`docs/resourcepack.md`](docs/resourcepack.md)
 - **Default resource pack**: [default_resourcepack.json](https://dead4w.github.io/kriegsspiel_frontend/public/assets/default_resourcepack.json)
 

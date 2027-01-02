@@ -10,7 +10,10 @@ import { CLIENT_SETTING_KEYS } from '@/enums/clientSettingsKeys'
 import { describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { createTableRoom } from '../3d/render/tableRoom'
-import { TableToys, dieSpots } from '../world/tableToys'
+import { TableToys, dieSpots, type TableAction } from '../world/tableToys'
+import { fireCannon, shotFrames, shotLength } from '../world/cannonShot'
+import { blocks, MOVABLES, movables, type Movable } from '../world/toyCatalog'
+import { dragThrough } from '../world/deskPush'
 
 describe('shared command desk', () => {
   it('rotates from each resting face to every outcome without swapping the pips', () => {
@@ -276,5 +279,180 @@ describe('shared command desk', () => {
     expect(room.pick(ray(-62, 16))).toBe('die2')
     expect(room.pick(die)).toBe('die1')
     room.dispose()
+  })
+
+  it('ignores toys this client does not know', () => {
+    const toys = new TableToys()
+    const before = toys.frame(Infinity)
+    for (const item of ['samovar', 'toString', '__proto__', undefined, 7])
+      toys.apply({ item, value: 1, stamp: 1, nonce: 0 } as unknown as TableAction)
+    expect(toys.frame(Infinity)).toEqual(before)
+  })
+
+  it('drinks the cup to the bottom and refills it', () => {
+    const toys = new TableToys()
+    const levels = Array.from({ length: 5 }, () => {
+      toys.play('cup')
+      return toys.frame(Infinity).cup.face
+    })
+    expect(levels).toEqual([3, 2, 1, 0, 4])
+  })
+
+  it('turns the cannon after the drag and shares the heading', () => {
+    const desk = { tw: 75, th: 59 }
+    const canvas = document.createElement('canvas')
+    const a = new TableToys()
+    const b = new TableToys()
+    const unbind = bindTableDrag(
+      canvas,
+      (e) => ({ ...desk, x: e.clientX, y: e.clientY }),
+      () => 'cannon',
+      () => a,
+    )
+    try {
+      for (const [type, x] of [
+        ['pointerdown', 34],
+        ['pointermove', 38],
+        ['pointermove', 42],
+        ['pointermove', 46],
+        ['pointermove', 50],
+      ] as const)
+        canvas.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: 49 }))
+      // Тянули вправо, хотя сначала пушка смотрела влево.
+      const { angle } = a.frame(Infinity).cannon
+      expect(Math.cos((angle * Math.PI) / 180)).toBeGreaterThan(0.9)
+      a.takeOutgoing().forEach((action) => b.apply(action))
+      expect(b.frame(Infinity)).toEqual(a.frame(Infinity))
+    } finally {
+      unbind()
+    }
+  })
+
+  it('knocks over only the troops in the line of fire, the same for everyone', () => {
+    vi.useFakeTimers()
+    const desk = { tw: 75, th: 59 }
+    try {
+      const a = new TableToys()
+      const b = new TableToys()
+      const start = blocks.map((item) => position(a.frame(), desk, item))
+      fireCannon(a, desk)
+      expect(shotFrames(a.frame(), desk)).toHaveLength(1)
+      vi.advanceTimersByTime(600)
+      const sent = a.takeOutgoing()
+      const hit = sent.map((action) => action.item)
+      expect(hit).toContain('cannon')
+      expect(hit).toContain('block4')
+      expect(hit).not.toContain('block5')
+      sent.forEach((action) => b.apply(action))
+      const end = a.frame(Infinity)
+      expect(b.frame(Infinity)).toEqual(end)
+      blocks.forEach((item, i) => {
+        const moved = position(end, desk, item).x < start[i]!.x - 2
+        expect(moved).toBe(hit.includes(item))
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('stops the ball at the map and at the edge of the desk', () => {
+    const desk = { tw: 75, th: 59 }
+    expect(shotLength(desk, { x: 70, y: 49.5 }, 180)).toBe(126)
+    expect(shotLength(desk, { x: 0, y: 49.5 }, 180)).toBeLessThan(72)
+    expect(shotLength(desk, { x: 0, y: 49.5 }, 270)).toBeLessThan(6)
+    expect(shotLength(desk, { x: 0, y: 49.5 }, 90)).toBeLessThan(6)
+  })
+
+  it('pushes the things in the way instead of stopping, and shares where they went', () => {
+    const desk = { tw: 75, th: 59 }
+    const canvas = document.createElement('canvas')
+    const a = new TableToys()
+    const b = new TableToys()
+    const unbind = bindTableDrag(
+      canvas,
+      (e) => ({ ...desk, x: e.clientX, y: e.clientY }),
+      () => 'cup',
+      () => a,
+    )
+    const radius = (item: Movable) => MOVABLES[item].radius
+    const send = (type: string, x: number, y: number) =>
+      canvas.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y }))
+    try {
+      // Чашку ведут вниз по правому краю и влево сквозь компас, пушку и фигурки.
+      send('pointerdown', 62.5, 0)
+      const path = [
+        [62.5, 20],
+        [62.5, 49],
+        [40, 49],
+        [20, 49],
+        [-10, 49],
+      ] as const
+      for (const [x, y] of path) {
+        send('pointermove', x, y)
+        const frame = a.frame()
+        const cup = position(frame, desk, 'cup')
+        expect(cup.x).toBeCloseTo(x)
+        expect(cup.y).toBeCloseTo(y)
+        for (const item of movables) {
+          if (item === 'cup') continue
+          const p = position(frame, desk, item)
+          expect(Math.hypot(p.x - cup.x, p.y - cup.y)).toBeGreaterThan(
+            radius(item) + radius('cup') - 0.02,
+          )
+          expect(Math.abs(p.x)).toBeLessThanOrEqual(desk.tw)
+          expect(Math.abs(p.y)).toBeLessThanOrEqual(desk.th)
+        }
+      }
+      const sent = a.takeOutgoing()
+      expect(sent.map((action) => action.item)).toEqual(
+        expect.arrayContaining(['cup', 'compass', 'cannon']),
+      )
+      sent.forEach((action) => b.apply(action))
+      expect(b.frame(Infinity)).toEqual(a.frame(Infinity))
+    } finally {
+      unbind()
+    }
+  })
+
+  it('slides around the lamp instead of sticking to it', () => {
+    const desk = { tw: 75, th: 59 }
+    const frame = new TableToys().frame()
+    const lamp = { x: -62.5, y: -49.5 }
+    const { pos } = dragThrough(frame, desk, 'die1', { x: -64.5, y: -30 }, { x: -60, y: -47 })
+    expect(Math.hypot(pos.x - lamp.x, pos.y - lamp.y)).toBeCloseTo(8.31, 1)
+    expect(pos.y).toBeGreaterThan(-47)
+  })
+
+  it('keeps every ball of rapid fire flying, here and for the others', () => {
+    vi.useFakeTimers()
+    const desk = { tw: 75, th: 59 }
+    try {
+      const a = new TableToys()
+      const b = new TableToys()
+      const began = performance.now()
+      const cannon = position(a.frame(), desk, 'cannon')
+      a.beginDrag('cannon', cannon)
+      for (let i = 0; i < 3; i++) {
+        fireCannon(a, desk)
+        vi.advanceTimersByTime(40)
+      }
+      // Пушку сразу потащили дальше — уже выпущенные ядра это не отменяет.
+      a.play('cannon', { x: cannon.x + 3, y: cannon.y, vx: 0, vy: 0 }, true)
+      const local = shotFrames(a.frame(), desk)
+      expect(local.map((shot) => Math.round(shot.age))).toEqual([120, 80, 40])
+      expect(new Set(local.map((shot) => shot.ball)).size).toBe(3)
+
+      const now = performance.now()
+      const timeline = { id: 'alice', startedAt: 1000, sentAt: 1000 + now - began }
+      a.takeOutgoing(began, timeline).forEach((action) => b.apply(action, now))
+      const seen = shotFrames(b.frame(now + 120 + PLAYBACK_MARGIN_MS), desk)
+      expect(seen).toHaveLength(3)
+      seen.forEach((shot, i) => {
+        expect(shot.age).toBeCloseTo(local[i]!.age)
+        expect(shot.x).toBe(cannon.x)
+      })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

@@ -1,5 +1,6 @@
 [2027-01-02]
 - 2D & 3D map - the map lies on a table in a room, can be turned off in the client settings
+- Table - things on the desk are shared with your side: throw the dice, flip the coin, drink the coffee, seal the letter, pet the cat, fire the cannon at the wooden troops
 - Server - backend rewritten from PHP (Laravel) to Rust
 - Orders - dragging a formation gives one smooth leg that keeps its shape and the angle of its units; ghosts can be dragged again before confirming
 - Orders - rotate a whole formation with the knob above the selected group or the wheel while dragging

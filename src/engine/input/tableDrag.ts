@@ -1,7 +1,14 @@
+import type { vec2 } from '../types'
 import { InputLifecycle } from './lifecycle'
 import { capturePointer, releasePointer } from './pointerCapture'
-import { constrain, obstaclesFor, position, type Sample } from '../world/deskMotion'
-import type { TableToys, Toy } from '../world/tableToys'
+import { obstaclesFor, position, type Sample } from '../world/deskMotion'
+import { dragThrough } from '../world/deskPush'
+import type { TableToys } from '../world/tableToys'
+import { fireCannon } from '../world/cannonShot'
+import { isMovable, MOVABLES, normalizeDegrees, type Movable, type Toy } from '../world/toyCatalog'
+
+// Пушку тянут за дуло: длиннее поводок — плавнее поворот.
+const CANNON_LEASH = 4
 
 // Both renderers project pointer samples onto the same tabletop plane.
 export function bindTableDrag(
@@ -18,17 +25,31 @@ export function bindTableDrag(
     if (!toys || !start) return
     const item = pick(e, start)
     if (!item) return
-    if (item === 'lamp') {
+    if (!isMovable(item)) {
       toys.play(item)
       return { id: e.pointerId, update: () => {} }
     }
     const frame = toys.frame()
     const origin = position(frame, start, item)
     toys.beginDrag(item, origin)
-    const obstacles = obstaclesFor(frame, start, item)
+    const touched = new Set<Movable>()
     let last = origin
     let time = e.timeStamp
     let moved = false
+    let heading = frame.cannon.angle
+    const radians = (heading * Math.PI) / 180
+    let tail = {
+      x: origin.x - Math.cos(radians) * CANNON_LEASH,
+      y: origin.y - Math.sin(radians) * CANNON_LEASH,
+    }
+    const steer = (pos: vec2) => {
+      const angle = Math.atan2(pos.y - tail.y, pos.x - tail.x)
+      tail = {
+        x: pos.x - Math.cos(angle) * CANNON_LEASH,
+        y: pos.y - Math.sin(angle) * CANNON_LEASH,
+      }
+      heading = (angle * 180) / Math.PI
+    }
     let vx = 0,
       vy = 0
     return {
@@ -39,28 +60,43 @@ export function bindTableDrag(
           const dx = point.x - start.x,
             dy = point.y - start.y
           if (Math.hypot(dx, dy) > 0.35) moved = true
-          const next = constrain(
-            start,
-            item,
-            { x: origin.x + dx, y: origin.y + dy },
-            last,
-            obstacles,
-          )
+          const wanted = { x: origin.x + dx, y: origin.y + dy }
+          const now = toys.frame()
+          const { pos: next, pushed } = moved
+            ? dragThrough(now, start, item, last, wanted)
+            : { pos: last, pushed: new Map<Movable, vec2>() }
+          for (const [other, place] of pushed) {
+            if (!touched.has(other)) toys.beginDrag(other, position(now, start, other))
+            touched.add(other)
+            toys.play(other, { ...place, vx: 0, vy: 0 }, true)
+          }
           if (next.x !== last.x || next.y !== last.y) {
             const dt = Math.max(8, event.timeStamp - time)
-            const limit = item === 'compass' ? 40 : 155
-            const factor = Math.min(1000 / dt, limit / Math.hypot(next.x - last.x, next.y - last.y))
+            const factor = Math.min(
+              1000 / dt,
+              MOVABLES[item].speed / Math.hypot(next.x - last.x, next.y - last.y),
+            )
             vx = (next.x - last.x) * factor
             vy = (next.y - last.y) * factor
             last = next
+            steer(next)
             time = event.timeStamp
           }
         }
         if (release && !moved && event) {
-          toys.play(item, { ...origin, vx: 0, vy: 0 })
+          if (item === 'cannon') fireCannon(toys, start)
+          else toys.play(item, { ...origin, vx: 0, vy: 0 })
         } else if (moved) {
           const fling = release && event && event.timeStamp - time < 95 && Math.hypot(vx, vy) > 10
-          toys.play(item, { ...last, obstacles, vx: fling ? vx : 0, vy: fling ? vy : 0 }, !fling)
+          toys.play(
+            item,
+            // Препятствия нужны только для отскоков после броска.
+            fling
+              ? { ...last, obstacles: obstaclesFor(toys.frame(), start, item), vx, vy }
+              : { ...last, vx: 0, vy: 0 },
+            !fling,
+            item === 'cannon' ? normalizeDegrees(heading) : undefined,
+          )
         }
       },
     }

@@ -1,6 +1,16 @@
 import { dieFaces } from '@/engine/world/dieRotation'
-import { position, type Sample, type Desk } from '@/engine/world/deskMotion'
-import { dieSpots, type Toy, type ToyFrame } from '@/engine/world/tableToys'
+import { position, type Sample } from '@/engine/world/deskMotion'
+import { dieSpots, type ToyFrame } from '@/engine/world/tableToys'
+import { cannonRecoil, MUZZLE, shotFrames } from '@/engine/world/cannonShot'
+import {
+  blockColor,
+  blocks,
+  catPlace,
+  isPresent,
+  type Desk,
+  type Movable,
+  type Toy,
+} from '@/engine/world/toyCatalog'
 import * as THREE from 'three'
 import {
   BOOK_COLORS,
@@ -130,6 +140,14 @@ export function createTableRoom(scene: THREE.Scene): TableRoom {
   }
 }
 
+type ShotView = {
+  group: THREE.Group
+  ball: THREE.Mesh
+  flash: THREE.Mesh
+  smoke: THREE.Mesh[]
+  haze: THREE.MeshBasicMaterial
+}
+
 class RoomBuilder {
   private readonly dice: THREE.Mesh[] = []
   private needle!: THREE.Group
@@ -137,20 +155,39 @@ class RoomBuilder {
   private glow!: THREE.MeshBasicMaterial
 
   desk!: Desk
-  private compass!: THREE.Group
+  /** Группы предметов, которые ездят по столу. */
+  private readonly movable = new Map<Movable, THREE.Group>()
+  private coin!: THREE.Group
+  private coffee!: THREE.Mesh
+  private readonly steam: THREE.Mesh[] = []
+  private steamMaterial!: THREE.MeshBasicMaterial
+  private barrel!: THREE.Group
+  /** Выстрелы перекрываются, поэтому у каждого свои ядро и дым. */
+  private readonly shots: ShotView[] = []
+  private seal!: THREE.Group
+  private cat?: { body: THREE.Mesh; head: THREE.Group; tail: THREE.Group; hearts: THREE.Mesh[] }
 
   animate(frame: ToyFrame) {
     const { lamp, needle } = frame
-    const compass = position(frame, this.desk, 'compass')
-    this.compass.position.set(compass.x, 0, compass.y)
+    for (const [item, group] of this.movable) {
+      const { x, y } = position(frame, this.desk, item)
+      group.position.set(x, 0, y)
+    }
+    for (const item of ['cannon', ...blocks] as const) {
+      this.movable.get(item)!.rotation.y = (-frame[item].angle * Math.PI) / 180
+    }
+    this.animateCoin(frame)
+    this.animateCup(frame)
+    this.animateCannon(frame)
+    this.animateCat(frame)
+    this.seal.visible = frame.letter.face === 1
+    this.seal.position.y = 0.3 + frame.letter.remaining * 5
     this.shade.color.setHex(lamp ? 0xf0cf8e : 0x53422d)
     this.glow.visible = lamp
     this.needle.rotation.y = -needle
     this.dice.forEach((mesh, i) => {
       const item = i ? 'die2' : 'die1'
       const { rotation, remaining: roll } = frame[item]
-      const p = position(frame, this.desk, item)
-      mesh.parent!.position.set(p.x, 0, p.y)
       mesh.quaternion.copy(rotation)
       const up = new THREE.Vector3(0, 1, 0).applyQuaternion(mesh.quaternion.clone().invert())
       mesh.position.y =
@@ -158,9 +195,76 @@ class RoomBuilder {
     })
   }
 
+  private animateCoin({ coin }: ToyFrame) {
+    const turn = coin.remaining ** 2 * Math.PI * 6
+    this.coin.rotation.x = turn + (coin.face ? 0 : Math.PI)
+    this.coin.position.y =
+      0.22 + Math.sin(coin.remaining * Math.PI) * 6 + Math.abs(Math.sin(turn)) * 1.6
+  }
+
+  private animateCup({ cup }: ToyFrame) {
+    if (!this.movable.has('cup')) return
+    const level = cup.face
+    this.coffee.position.y = 1.3 + level
+    this.coffee.scale.set(0.55 + level * 0.11, 1, 0.55 + level * 0.11)
+    const steaming = cup.played && level === 4
+    this.steamMaterial.opacity = cup.remaining * 0.3
+    this.steam.forEach((mesh, i) => {
+      mesh.visible = steaming
+      const rise = (1 - cup.remaining) * (4 + i * 2)
+      mesh.position.set(Math.sin(rise + i * 2) * 0.8, 6 + rise, Math.cos(rise + i) * 0.5)
+      mesh.scale.setScalar(0.8 + rise * 0.15)
+    })
+  }
+
+  private animateCannon(frame: ToyFrame) {
+    this.barrel.position.x = -cannonRecoil(frame)
+    const shots = shotFrames(frame, this.desk)
+    while (this.shots.length < shots.length) this.shots.push(this.buildShot())
+    this.shots.forEach(({ group, ball, flash, smoke, haze }, index) => {
+      const shot = shots[index]
+      group.visible = Boolean(shot)
+      if (!shot) return
+      const elapsed = shot.smoke
+      group.position.set(shot.x, 0, shot.y)
+      group.rotation.y = (-shot.angle * Math.PI) / 180
+      ball.visible = shot.ball !== null
+      ball.position.x = shot.ball ?? 0
+      flash.visible = elapsed < 0.1
+      haze.opacity = (1 - elapsed) * 0.5
+      smoke.forEach((mesh, i) => {
+        mesh.visible = elapsed < 1
+        mesh.position.set(
+          MUZZLE + Math.sqrt(elapsed) * (1.5 + i * 1.1),
+          2.3 + elapsed * (1 + (i % 3) * 1.4),
+          Math.sin(i * 2.4) * elapsed * 2.2,
+        )
+        mesh.scale.setScalar(0.7 + elapsed * (1.4 + (i % 3) * 0.5))
+      })
+    })
+  }
+
+  private animateCat({ cat: { remaining } }: ToyFrame) {
+    if (!this.cat) return
+    const { body, head, tail, hearts } = this.cat
+    const wag = Math.sin(remaining * 24) * remaining
+    body.scale.y = 3 * (1 + Math.sin(remaining * 30) * 0.03 * remaining)
+    head.rotation.x = wag * 0.12
+    head.position.y = 2.8 + Math.sin(Math.min(1, remaining * 2) * (Math.PI / 2)) * 0.8
+    tail.rotation.y = wag * 0.25
+    hearts.forEach((mesh, i) => {
+      const t = (1 - remaining) * 1.5 - i * 0.25
+      mesh.visible = remaining > 0 && t > 0 && t < 1
+      mesh.position.set(2 + i * 1.3, 6 + t * 7, Math.sin(t * 6 + i))
+      mesh.rotation.y = t * 5 + i
+      mesh.scale.setScalar(Math.sin(Math.min(1, Math.max(0, t)) * Math.PI))
+    })
+  }
+
   private readonly box = new THREE.BoxGeometry(1, 1, 1)
   private readonly plane = new THREE.PlaneGeometry(1, 1)
-  private readonly geometries: THREE.BufferGeometry[] = [this.box, this.plane]
+  private readonly sphere = new THREE.SphereGeometry(1, 20, 14)
+  private readonly geometries: THREE.BufferGeometry[] = [this.box, this.plane, this.sphere]
   private readonly textures: THREE.Texture[] = []
   private readonly materials: THREE.Material[] = []
   private readonly litMaterials: THREE.MeshStandardMaterial[] = []
@@ -445,14 +549,15 @@ class RoomBuilder {
 
     this.buildLamp(-x, -z)
     this.buildBooks(x, -z + 1)
-    this.buildCompass(x, z)
+    this.buildCompass()
     this.buildLetter(-x, z - 2)
     this.buildRuler(-tw * 0.25, z + 1)
-    this.buildTroopBlocks(tw * 0.3, z)
+    this.buildTroopBlocks()
     this.buildScrolls(tw * 0.2, -z)
-    if (th > 42) {
-      this.buildCup(x, 0)
-    }
+    if (isPresent(this.desk, 'cup')) this.buildCup()
+    if (isPresent(this.desk, 'cat')) this.buildCat()
+    this.buildCoin()
+    this.buildCannon()
     this.buildDice()
   }
 
@@ -526,10 +631,8 @@ class RoomBuilder {
     }
   }
 
-  private buildCompass(x: number, z: number) {
-    const compass = this.group(this.root, { x, z, ry: -0.4 })
-    this.compass = compass
-    compass.userData.toy = 'compass'
+  private buildCompass() {
+    const compass = this.movableGroup('compass', -0.4)
     this.needle = this.group(compass, {})
     this.roundShadow(compass, 0.5, 0.6, 15)
     this.addCylinder(compass, 5.8, 5.8, 1.6, '#a98444', { y: 0.8 })
@@ -550,6 +653,10 @@ class RoomBuilder {
 
   private buildLetter(x: number, z: number) {
     const letter = this.group(this.root, { x, z, ry: 0.14 })
+    letter.userData.toy = 'letter'
+    this.seal = this.group(letter, { x: 2.4, z: 6 })
+    this.addCylinder(this.seal, 1.4, 1.5, 0.25, '#a8301f', {})
+    this.addCylinder(this.seal, 0.9, 0.9, 0.1, '#852119', { y: 0.14 })
     this.shadow(letter, -0.8, 0, 1.7, 14, 16)
     this.addBox(letter, 11, 0.12, 13, '#d8ccab', { x: -1, y: 0.12, z: 1.5 })
     for (let i = 0; i < 8; i += 1) {
@@ -582,16 +689,10 @@ class RoomBuilder {
     }
   }
 
-  private buildTroopBlocks(x: number, z: number) {
-    const blocks: Array<[number, number, number, string]> = [
-      [-4, -2.5, -0.1, '#8f3a34'],
-      [1, -3, 0.2, '#8f3a34'],
-      [-2, 0.8, -0.5, '#8f3a34'],
-      [4, 1, 0.1, '#3a5480'],
-      [2, 4, -0.25, '#3a5480'],
-    ]
-    for (const [dx, dz, ry, color] of blocks) {
-      const block = this.group(this.root, { x: x + dx, z: z + dz, ry })
+  private buildTroopBlocks() {
+    for (const item of blocks) {
+      const color = blockColor(item)
+      const block = this.movableGroup(item)
       this.shadow(block, 0.2, 0, 0.3, 5.4, 3.4)
       this.addBox(block, 4, 1.2, 2, color, { y: 0.6 })
       this.addBox(block, 3.2, 0.06, 1.2, '#e6dfcf', { y: 1.22 })
@@ -612,12 +713,20 @@ class RoomBuilder {
     }
   }
 
-  private buildCup(x: number, z: number) {
-    const cup = this.group(this.root, { x, z })
+  private buildCup() {
+    const cup = this.movableGroup('cup')
     this.roundShadow(cup, 0.5, 0.7, 14)
     this.addCylinder(cup, 5, 3.4, 0.7, '#cfc8b8', { y: 0.4 })
-    this.addCylinder(cup, 3.1, 2.1, 4.6, '#ded8ca', { y: 3 })
-    this.addCylinder(cup, 2.7, 2.7, 0.1, '#3b2417', { y: 5.32 })
+    // Чашка без крышки: видно, сколько кофе осталось.
+    const wall = this.lit({ color: '#ded8ca', emissive: '#ded8ca', side: THREE.DoubleSide })
+    const walls = this.geometry(new THREE.CylinderGeometry(3.1, 2.1, 4.6, 36, 1, true))
+    const body = new THREE.Mesh(walls, wall)
+    body.position.y = 3
+    cup.add(body)
+    this.addCylinder(cup, 2.15, 2.1, 0.2, '#cfc8b8', { y: 0.9 })
+    this.coffee = this.addCylinder(cup, 2.9, 2.9, 0.1, '#3b2417', {})
+    this.steamMaterial = this.haze('#ffffff')
+    for (let i = 0; i < 3; i += 1) this.steam.push(this.effect(cup, this.steamMaterial))
     const handle = new THREE.Mesh(
       this.geometry(new THREE.TorusGeometry(1.3, 0.32, 10, 24)),
       this.colored('#ded8ca'),
@@ -631,7 +740,7 @@ class RoomBuilder {
       ['die1', -0.3],
       ['die2', 0.5],
     ] as const) {
-      const die = this.group(this.root, { ry })
+      const die = this.movableGroup(item, ry)
       this.shadow(die, 0.3, 0, 0.4, 4.8, 4.8)
       const mesh = new THREE.Mesh(
         this.box,
@@ -646,7 +755,159 @@ class RoomBuilder {
     }
   }
 
+  private buildCoin() {
+    const holder = this.movableGroup('coin')
+    this.roundShadow(holder, 0.2, 0.2, 4.2)
+    const coin = this.group(holder, {})
+    this.coin = coin
+    this.addCylinder(coin, 1.6, 1.6, 0.3, '#c39a44', {})
+    for (const side of [-1, 1]) {
+      this.addCylinder(coin, 1.35, 1.35, 0.02, '#d9b45c', { y: side * 0.16 })
+    }
+    // Орёл — звезда, решка — крестик, как в 2D.
+    const points = Array.from({ length: 10 }, (_, i) => {
+      const angle = (i * Math.PI) / 5 + Math.PI / 2
+      return new THREE.Vector2(Math.cos(angle), Math.sin(angle)).multiplyScalar(i % 2 ? 0.38 : 0.95)
+    })
+    const star = new THREE.Mesh(
+      this.geometry(new THREE.ShapeGeometry(new THREE.Shape(points))),
+      this.colored('#6b4d1e'),
+    )
+    this.place(star, { y: 0.19, rx: -Math.PI / 2 })
+    coin.add(star)
+    for (const side of [-1, 1]) {
+      this.addBox(coin, 0.32, 0.05, 1.7, '#6b4d1e', { y: -0.17, ry: (side * Math.PI) / 4 })
+    }
+  }
+
+  private buildCannon() {
+    const cannon = this.movableGroup('cannon')
+    this.shadow(cannon, -0.3, 0, 0, 10, 6.4)
+    const gun = this.group(cannon, {})
+    this.barrel = gun
+    this.addBox(gun, 4.8, 0.5, 0.9, '#5f3c22', { x: -2, y: 1.1, rz: 0.32 })
+    this.addCylinder(gun, 0.2, 0.2, 4, '#3a2f22', { y: 1.6, rx: Math.PI / 2 })
+    for (const side of [-1, 1]) {
+      this.addCylinder(gun, 1.6, 1.6, 0.45, '#4a2e1a', { y: 1.6, z: side * 1.8, rx: Math.PI / 2 })
+      this.addCylinder(gun, 0.4, 0.4, 0.6, '#a98444', { y: 1.6, z: side * 1.8, rx: Math.PI / 2 })
+    }
+    const along = -Math.PI / 2
+    this.addCylinder(gun, 0.65, 1, 5.4, '#a98444', { x: 0.9, y: 2.4, rz: along })
+    this.addCylinder(gun, 0.85, 0.85, 0.6, '#8d6b34', { x: 3.5, y: 2.4, rz: along })
+    this.addCylinder(gun, 0.45, 0.45, 0.02, '#15110d', { x: 3.82, y: 2.4, rz: along })
+    this.addCylinder(gun, 0.4, 0.4, 0.7, '#8d6b34', { x: -2.1, y: 2.4, rz: along })
+  }
+
+  private buildShot(): ShotView {
+    const group = this.group(this.root, {})
+    const ball = this.effect(group, this.colored('#23262b'))
+    ball.scale.setScalar(0.65)
+    ball.position.y = 1.2
+    const glow = this.haze('#ffc46a')
+    glow.opacity = 0.9
+    const flash = this.effect(group, glow)
+    flash.scale.setScalar(1.6)
+    flash.position.set(MUZZLE + 1, 2.4, 0)
+    const haze = this.haze('#d8d2c6')
+    const smoke = Array.from({ length: 6 }, () => this.effect(group, haze))
+    return { group, ball, flash, smoke, haze }
+  }
+
+  private buildCat() {
+    const place = catPlace(this.desk)
+    const cat = this.group(this.root, { x: place.x, z: place.y })
+    cat.userData.toy = 'cat'
+    this.roundShadow(cat, 0.5, 0.6, 14)
+    const body = this.ellipsoid(cat, '#a8683a', [5.2, 3, 4.3], { y: 1.8 })
+    for (const x of [-2.6, -1.1, 0.4]) {
+      // Полоски — чуть выступающие кольца поперёк спины.
+      const k = Math.sqrt(1 - (x / 5.2) ** 2)
+      this.ellipsoid(cat, '#74421f', [0.35, 3.06 * k, 4.36 * k], { x, y: 1.85 })
+    }
+
+    const head = this.group(cat, { x: 3.4, y: 2.8, z: 1.8, ry: -0.6 })
+    this.ellipsoid(head, '#b97845', [2, 1.8, 2.1], {})
+    this.ellipsoid(head, '#e8d3b4', [0.7, 0.6, 0.9], { x: 1.6, y: -0.4 })
+    this.ellipsoid(head, '#7a3b34', [0.2, 0.18, 0.25], { x: 2.25, y: -0.15 })
+    for (const side of [-1, 1]) {
+      this.addCylinder(head, 0, 0.75, 1.5, '#8d5229', { y: 1.9, z: side * 1.15, rx: side * 0.25 })
+      this.addBox(head, 0.1, 0.12, 0.7, '#2a1a10', {
+        x: 1.82,
+        y: 0.3,
+        z: side * 0.8,
+        ry: -side * 0.4,
+      })
+    }
+
+    const tail = this.group(cat, {})
+    const ring = new THREE.Mesh(
+      this.geometry(new THREE.TorusGeometry(4.8, 0.7, 10, 32, Math.PI * 0.75)),
+      this.colored('#8d5229'),
+    )
+    ring.position.y = 0.7
+    ring.rotation.set(Math.PI / 2, 0, Math.PI * 0.3)
+    tail.add(ring)
+
+    const shape = new THREE.Shape()
+    shape.moveTo(0, -0.9)
+    shape.bezierCurveTo(-1.8, 0.4, -0.8, 1.5, 0, 0.5)
+    shape.bezierCurveTo(0.8, 1.5, 1.8, 0.4, 0, -0.9)
+    const heart = this.geometry(new THREE.ShapeGeometry(shape))
+    const red = new THREE.MeshBasicMaterial({
+      color: '#d8455a',
+      side: THREE.DoubleSide,
+      fog: false,
+    })
+    this.materials.push(red)
+    const hearts = [0, 1, 2].map(() => this.effect(cat, red, heart))
+    this.cat = { body, head, tail, hearts }
+  }
+
   // ===== Примитивы =====
+
+  private movableGroup(item: Movable, ry = 0) {
+    const group = this.group(this.root, { ry })
+    group.userData.toy = item
+    this.movable.set(item, group)
+    return group
+  }
+
+  private ellipsoid(
+    parent: THREE.Object3D,
+    color: string,
+    [x, y, z]: [number, number, number],
+    place: Place,
+  ) {
+    const mesh = new THREE.Mesh(this.sphere, this.colored(color))
+    mesh.scale.set(x, y, z)
+    this.place(mesh, place)
+    parent.add(mesh)
+    return mesh
+  }
+
+  /** Дым, пар и прочее временное: появляется по ходу анимации и не ловит нажатия. */
+  private effect(
+    parent: THREE.Object3D,
+    material: THREE.Material,
+    geometry: THREE.BufferGeometry = this.sphere,
+  ) {
+    const mesh = new THREE.Mesh(geometry, material)
+    mesh.visible = false
+    mesh.raycast = () => {}
+    parent.add(mesh)
+    return mesh
+  }
+
+  private haze(color: string) {
+    const material = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+    })
+    this.materials.push(material)
+    return material
+  }
 
   private place(object: THREE.Object3D, { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0 }: Place) {
     object.position.set(x, y, z)

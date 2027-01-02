@@ -6,7 +6,14 @@ import {
   TABLE_MARGIN_X,
   TABLE_MARGIN_Y,
 } from '@/engine/tableRoom'
-import type { Toy } from '@/engine/world/tableToys'
+import {
+  CAT_RADIUS,
+  catPlace,
+  isPresent,
+  MOVABLES,
+  movables,
+  type Toy,
+} from '@/engine/world/toyCatalog'
 import type { world } from '@/engine/world/world'
 import type { vec2 } from '@/engine/types'
 import { sub } from '@/engine/math'
@@ -33,11 +40,18 @@ function toyAt(w: world, point: Sample | null): Toy | null {
   if (!point) return null
   const { x, y, tw, th } = point
   const frame = w.tableToys.frame()
-  for (const item of ['die2', 'die1', 'compass'] as const) {
+  for (const item of movables) {
+    if (!isPresent(point, item)) continue
     const center = position(frame, point, item)
-    if (Math.hypot(x - center.x, y - center.y) <= (item === 'compass' ? 6 : 2.25)) return item
+    if (Math.hypot(x - center.x, y - center.y) <= MOVABLES[item].radius) return item
   }
-  if (Math.hypot(x + tw - TABLE_MARGIN_X / 2, y + th - TABLE_MARGIN_Y / 2) <= 5.5) return 'lamp'
+  const near = (cx: number, cy: number, radius: number) => Math.hypot(x - cx, y - cy) <= radius
+  const side = TABLE_MARGIN_X / 2 - tw
+  const end = th - TABLE_MARGIN_Y / 2
+  if (near(side, -end, 5.5)) return 'lamp'
+  if (near(side - 1, end - 0.5, 6.5)) return 'letter'
+  const cat = catPlace(point)
+  if (isPresent(point, 'cat') && near(cat.x, cat.y, CAT_RADIUS)) return 'cat'
   return null
 }
 

@@ -1,11 +1,19 @@
+import { visibleFaces } from '@/engine/world/dieRotation'
+import { position } from '@/engine/world/deskMotion'
+import { dieSpots, type ToyFrame } from '@/engine/world/tableToys'
 import type { world } from '@/engine/world/world'
 import type { camera } from '@/engine/world/camera'
 import { CLIENT_SETTING_KEYS } from '@/enums/clientSettingsKeys'
-import { getActiveZoneRects, isActiveZoneViewRestricted, type SpawnRect } from '@/game/planningSpawns'
+import {
+  getActiveZoneRects,
+  isActiveZoneViewRestricted,
+  type SpawnRect,
+} from '@/game/planningSpawns'
 import {
   BOOK_COLORS,
   buildWoodTile,
   createRandom,
+  drawCommandDesk,
   FLOOR_WOOD,
   PAPER_MARGIN,
   ROOM_MARGIN_X,
@@ -52,6 +60,7 @@ export function buildMapSheetClipPath(cam: camera): Path2D {
 }
 
 export class TableInterior {
+  private toys!: ToyFrame
   private dark = false
   private tiles = new Map<string, HTMLCanvasElement[]>()
   private view: Rect = { x: 0, y: 0, w: 0, h: 0 }
@@ -70,7 +79,17 @@ export class TableInterior {
     const width = Math.max(1, Math.floor(cam.viewport.x * dpr))
     const height = Math.max(1, Math.floor(cam.viewport.y * dpr))
     this.dark = Boolean(window.CLIENT_SETTINGS[CLIENT_SETTING_KEYS.DARK_THEME])
-    const key = JSON.stringify([cam.pos, cam.zoom, cam.bounds, width, height, this.dark, sheets])
+    this.toys = w.tableToys.frame()
+    const key = JSON.stringify([
+      this.toys,
+      cam.pos,
+      cam.zoom,
+      cam.bounds,
+      width,
+      height,
+      this.dark,
+      sheets,
+    ])
 
     this.cache ??= document.createElement('canvas')
     if (key !== this.cacheKey) {
@@ -110,6 +129,7 @@ export class TableInterior {
 
     this.drawRoom(ctx, tw, th)
     this.drawTable(ctx, tw, th)
+    drawCommandDesk(ctx, tw, th, (hex, alpha) => this.color(hex, alpha))
     this.drawTableItems(ctx, tw, th)
     this.drawLight(ctx, tw, th)
     for (const sheet of sheets) {
@@ -252,7 +272,12 @@ export class TableInterior {
     const table = { x: -tw, y: -th, w: tw * 2, h: th * 2 }
     this.shadowRect(ctx, table, 4, 2.5)
     this.fillRound(ctx, table, 2.5, '#3a2314')
-    this.fillRound(ctx, { x: -tw + 0.5, y: -th + 0.5, w: tw * 2 - 1, h: th * 2 - 1 }, 2.2, '#84572f')
+    this.fillRound(
+      ctx,
+      { x: -tw + 0.5, y: -th + 0.5, w: tw * 2 - 1, h: th * 2 - 1 },
+      2.2,
+      '#84572f',
+    )
     this.fillWood(ctx, TABLE_WOOD, 50, {
       x: -tw + 1.5,
       y: -th + 1.5,
@@ -270,7 +295,6 @@ export class TableInterior {
 
     this.at(ctx, -x, -y, 9, 0, () => this.drawLamp(ctx))
     this.at(ctx, x, -y + 1, 13, 0.18, () => this.drawBooks(ctx))
-    this.at(ctx, x, y, 9, 0.4, () => this.drawCompass(ctx))
     this.at(ctx, -x, y - 2, 14, -0.14, () => this.drawLetter(ctx))
 
     // Мелочи на длинных сторонах; у узкой карты боковым не хватит места.
@@ -279,7 +303,12 @@ export class TableInterior {
     this.at(ctx, tw * 0.2, -y, 20, -0.05, () => this.drawScrolls(ctx))
     if (th > 42) {
       this.at(ctx, x, 0, 8, 0, () => this.drawCup(ctx))
-      this.at(ctx, -x, 0, 8, 0, () => this.drawDice(ctx))
+    }
+    const compass = position(this.toys, { tw, th }, 'compass')
+    this.at(ctx, compass.x, compass.y, 9, 0.4, () => this.drawCompass(ctx))
+    for (const item of ['die1', 'die2'] as const) {
+      const p = position(this.toys, { tw, th }, item)
+      this.at(ctx, p.x, p.y, 4, 0, () => this.drawDie(ctx, item))
     }
   }
 
@@ -287,6 +316,10 @@ export class TableInterior {
     this.disc(ctx, 1, 1.2, 5.6, '#000000', 0.35)
     this.disc(ctx, 0, 0, 5.4, '#7a5b2a')
     this.disc(ctx, 0, 0, 4.7, '#a98444')
+    if (!this.toys.lamp) {
+      this.disc(ctx, 0, 0, 3.4, '#493622')
+      return
+    }
     this.disc(ctx, 0, 0, 3.4, '#d9bd83')
     this.disc(ctx, 0, 0, 2.1, '#f2dfb4')
     this.disc(ctx, 0, 0, 1, '#fbf3df')
@@ -325,7 +358,11 @@ export class TableInterior {
       ctx.lineTo(Math.cos(angle) * 4.3, Math.sin(angle) * 4.3)
     }
     ctx.stroke()
-    for (const [tip, color] of [[-3.5, '#8f3a34'], [3.5, '#33415a']] as const) {
+    ctx.rotate(this.toys.needle)
+    for (const [tip, color] of [
+      [-3.5, '#8f3a34'],
+      [3.5, '#33415a'],
+    ] as const) {
       ctx.fillStyle = this.color(color)
       ctx.beginPath()
       ctx.moveTo(-0.6, 0)
@@ -436,18 +473,27 @@ export class TableInterior {
     this.disc(ctx, 0, 0, 2.6, '#3b2417')
   }
 
-  private drawDice(ctx: CanvasRenderingContext2D) {
-    const die = (x: number, y: number, angle: number, pips: Array<[number, number]>) => {
+  private drawDie(ctx: CanvasRenderingContext2D, item: 'die1' | 'die2') {
+    const { rotation, remaining: roll } = this.toys[item]
+    const bounce = Math.abs(Math.sin(roll * Math.PI * 3)) * roll
+    ctx.rotate(item === 'die1' ? 0.3 : -0.5)
+    this.shadowRect(ctx, { x: -1.5, y: -1.5, w: 3, h: 3 }, 0.5 + bounce, 0.4)
+    ctx.scale(1 + bounce * 0.22, 1 + bounce * 0.22)
+    for (const { normal, right, down, pips } of visibleFaces(rotation)) {
       ctx.save()
-      ctx.translate(x, y)
-      ctx.rotate(angle)
-      this.shadowRect(ctx, { x: -1.5, y: -1.5, w: 3, h: 3 }, 0.5, 0.4)
-      this.fillRound(ctx, { x: -1.5, y: -1.5, w: 3, h: 3 }, 0.4, '#ded3b8')
-      for (const [px, py] of pips) this.disc(ctx, px * 0.8, py * 0.8, 0.28, '#2a1f18')
+      ctx.transform(right.x, right.z, down.x, down.z, normal.x * 1.5, normal.z * 1.5)
+      const rect = { x: -1.5, y: -1.5, w: 3, h: 3 }
+      this.fillRound(ctx, rect, 0.17, '#ede2c6')
+      const shade = 0.06 + (1 - normal.y) * 0.36 + (normal.x + normal.z) * 0.07
+      this.fillRound(ctx, rect, 0.17, '#492d18', shade)
+      ctx.strokeStyle = this.color('#926e46', 0.55)
+      ctx.lineWidth = 0.055
+      ctx.stroke()
+      for (const [px, py] of dieSpots(pips)) {
+        this.disc(ctx, px * 0.8, py * 0.8, 0.28, '#2a1f18')
+      }
       ctx.restore()
     }
-    die(-2, -1.5, 0.3, [[-1, -1], [1, 1], [0, 0], [-1, 1], [1, -1]])
-    die(2.4, 1.6, -0.5, [[-1, -1], [1, 1], [0, 0]])
   }
 
   /** Тёплый круг от лампы и затемнение к углам комнаты. */
@@ -459,6 +505,7 @@ export class TableInterior {
     ctx.fillStyle = vignette
     ctx.fillRect(x, y, w, h)
 
+    if (!this.toys.lamp) return
     const lampX = -tw + TABLE_MARGIN_X / 2
     const lampY = -th + TABLE_MARGIN_Y / 2
     const glow = ctx.createRadialGradient(lampX, lampY, 0, lampX, lampY, 48)
@@ -522,7 +569,13 @@ export class TableInterior {
     ctx.restore()
   }
 
-  private fillRound(ctx: CanvasRenderingContext2D, r: Rect, radius: number, color: string, alpha = 1) {
+  private fillRound(
+    ctx: CanvasRenderingContext2D,
+    r: Rect,
+    radius: number,
+    color: string,
+    alpha = 1,
+  ) {
     ctx.fillStyle = this.color(color, alpha)
     ctx.beginPath()
     ctx.roundRect(r.x, r.y, r.w, r.h, radius)

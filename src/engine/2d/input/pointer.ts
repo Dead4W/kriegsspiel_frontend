@@ -1,9 +1,45 @@
+import { bindTableDrag } from '@/engine/input/tableDrag'
+import { position, type Sample } from '@/engine/world/deskMotion'
+import {
+  isTableInteriorEnabled,
+  UNITS_PER_MAP_SIDE,
+  TABLE_MARGIN_X,
+  TABLE_MARGIN_Y,
+} from '@/engine/tableRoom'
+import type { Toy } from '@/engine/world/tableToys'
 import type { world } from '@/engine/world/world'
 import type { vec2 } from '@/engine/types'
 import { sub } from '@/engine/math'
 import { InputLifecycle } from '@/engine/input/lifecycle'
 import { capturePointer } from '@/engine/input/pointerCapture'
 import { canWriteGameState } from '@/game/roomGuards.ts'
+
+function tabletop(w: world, pos: vec2): Sample | null {
+  if (!isTableInteriorEnabled()) return null
+  const { min, max } = w.camera.bounds
+  const unit = Math.max(max.x - min.x, max.y - min.y) / UNITS_PER_MAP_SIDE
+  if (!(unit > 0)) return null
+  const x = (pos.x - (max.x + min.x) / 2) / unit
+  const y = (pos.y - (max.y + min.y) / 2) / unit
+  return {
+    x,
+    y,
+    tw: (max.x - min.x) / (2 * unit) + TABLE_MARGIN_X,
+    th: (max.y - min.y) / (2 * unit) + TABLE_MARGIN_Y,
+  }
+}
+
+function toyAt(w: world, point: Sample | null): Toy | null {
+  if (!point) return null
+  const { x, y, tw, th } = point
+  const frame = w.tableToys.frame()
+  for (const item of ['die2', 'die1', 'compass'] as const) {
+    const center = position(frame, point, item)
+    if (Math.hypot(x - center.x, y - center.y) <= (item === 'compass' ? 6 : 2.25)) return item
+  }
+  if (Math.hypot(x + tw - TABLE_MARGIN_X / 2, y + th - TABLE_MARGIN_Y / 2) <= 5.5) return 'lamp'
+  return null
+}
 
 export function bindPointer(canvas: HTMLCanvasElement, w: world) {
   let dragging = false
@@ -30,6 +66,22 @@ export function bindPointer(canvas: HTMLCanvasElement, w: world) {
   }
   lifecycle.listen(document.body, 'contextmenu', onContextMenu)
 
+  lifecycle.add(
+    bindTableDrag(
+      canvas,
+      (event) => {
+        if (dragging) return null
+        const rect = canvas.getBoundingClientRect()
+        return tabletop(
+          w,
+          w.camera.screenToWorld({ x: event.clientX - rect.left, y: event.clientY - rect.top }),
+        )
+      },
+      (_, point) => toyAt(w, point),
+      () => w.tableToys,
+    ),
+  )
+
   const onPointerDown = (e: PointerEvent) => {
     if (e.button !== 2) return
     if (window.INPUT.IGNORE_DRAG) return
@@ -44,7 +96,7 @@ export function bindPointer(canvas: HTMLCanvasElement, w: world) {
     canvas.style.cursor = 'grabbing'
     capturePointer(canvas, e.pointerId)
   }
-  lifecycle.listen(canvas, 'pointerdown', onPointerDown)
+  lifecycle.listen(canvas, 'pointerdown', onPointerDown, true)
 
   const onPointerUp = (e: PointerEvent) => {
     if (e.button !== 2) return
@@ -110,6 +162,10 @@ export function bindPointer(canvas: HTMLCanvasElement, w: world) {
     if (needUpdate && current) {
       // обновляем курсор
       const worldPos = w.camera.screenToWorld(current)
+      if (!dragging) {
+        if (toyAt(w, tabletop(w, worldPos))) canvas.style.cursor = 'pointer'
+        else if (canvas.style.cursor === 'pointer') canvas.style.cursor = 'default'
+      }
       w.cursor.setCurrentPos(worldPos)
 
       if (dragging && last) {

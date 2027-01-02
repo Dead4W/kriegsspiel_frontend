@@ -1,3 +1,4 @@
+import type { TableAction } from '@/engine/world/tableToys'
 import {type commandstate, type unitstate, type uuid} from '@/engine/units/types'
 import type {MoveFrame} from '@/engine/types.ts'
 import {world} from '@/engine/world/world.ts'
@@ -56,6 +57,7 @@ export type OutMessage =
     }
   }
   | { type: 'chat_read'; data: uuid[] }
+  | { type: 'table_action'; data: TableAction }
   | { type: 'cursor'; data: CursorObject }
   | { type: 'skip_time'; data: string; live?: boolean; liveIntervalMs?: number; liveGameSecondsPerMinute?: number }
   | { type: 'skip_time_success'; data: true }
@@ -107,6 +109,7 @@ const DEMO_BLOCKED_INCOMING_TYPES = new Set<OutMessage['type']>([
   'selection',
   'unit_drag',
   'cursor',
+  'table_action',
   'skip_time',
   'set_stage',
   'direct_view',
@@ -433,7 +436,10 @@ export class GameSocket {
       data: s,
     }))
 
-    // От зрителя сервер принимает только курсор: его линейка остаётся локальной.
+    for (const data of this.world.tableToys.takeOutgoing()) {
+      messages.push({ type: 'table_action', data })
+    }
+    // Линейка зрителя остаётся локальной.
     if (canWriteGameState()) {
       for (const ruler of this.world.rulers.takeOutgoing(batchStart, cursor?.frames ?? [], now)) {
         messages.push({ type: 'ruler', data: { ...ruler, timeline } })
@@ -684,6 +690,8 @@ export class GameSocket {
               message.status = ChatMessageStatus.Read;
             }
           }
+        } else if (m.type === 'table_action') {
+          this.world.tableToys.apply(m.data)
         } else if (m.type === 'cursor') {
           this.world.cursor.upsertRemoteCursor(m.data);
         } else if (m.type === 'skip_time') {
@@ -881,7 +889,7 @@ export class GameSocket {
       // Курсор, линейку и выделение рендерер читает каждый кадр, а интерфейс от них не
       // зависит: незачем пересчитывать чат и панели на каждый такой пакет.
       const isPointerOnly = msg.messages.every((m) =>
-        m.type === 'cursor' || m.type === 'ruler' || m.type === 'selection' || m.type === 'unit_drag')
+        m.type === 'table_action' || m.type === 'cursor' || m.type === 'ruler' || m.type === 'selection' || m.type === 'unit_drag')
       if (this.isInitialStateSync || !isPointerOnly) {
         this.world.events.emit('changed', { reason: 'ws' })
       }

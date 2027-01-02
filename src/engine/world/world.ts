@@ -1,3 +1,4 @@
+import { TableToys } from './tableToys'
 import {playbackclock} from "@/engine/world/playbackClock.ts";
 import type {unitstate, uuid} from '@/engine/units/types'
 import {emitter} from '../events'
@@ -235,6 +236,7 @@ export class world {
 
   messages = new messageregistry()
 
+  tableToys = new TableToys()
   cursor = new cursorregistry(this.playback)
 
   directViewObjects: Ref<DirectViewObjectState[]> = ref<DirectViewObjectState[]>([])
@@ -931,6 +933,7 @@ export class world {
     this.drags.clear()
     this.events.emit('changed', { reason: 'overlay' })
     // this.messages = new messageregistry()
+    this.tableToys = new TableToys()
     this.cursor = new cursorregistry(this.playback)
     this.logs.value = []
   }

@@ -1,8 +1,12 @@
+import { dieFaces } from '@/engine/world/dieRotation'
+import { position, type Sample, type Desk } from '@/engine/world/deskMotion'
+import { dieSpots, type Toy, type ToyFrame } from '@/engine/world/tableToys'
 import * as THREE from 'three'
 import {
   BOOK_COLORS,
   buildWoodTile,
   createRandom,
+  drawCommandDesk,
   FLOOR_WOOD,
   PAPER_MARGIN,
   ROOM_MARGIN_X,
@@ -22,7 +26,10 @@ import type { SceneBounds } from './activeZone'
  * ниже — в единицах. Ноль по высоте — столешница, Y вверх.
  */
 export type TableRoom = {
+  project(ray: THREE.Raycaster): Sample | null
+  pick(ray: THREE.Raycaster): Toy | null
   update(params: {
+    toys: ToyFrame
     enabled: boolean
     bounds: SceneBounds | null
     sheets: SceneBounds[]
@@ -62,7 +69,28 @@ export function createTableRoom(scene: THREE.Scene): TableRoom {
   }
 
   return {
-    update({ enabled, bounds, sheets, cellSize, maxAnisotropy, daylight, skyColor }) {
+    project(ray) {
+      if (!group.visible || !builder) return null
+      const local = ray.ray.clone().applyMatrix4(group.matrixWorld.clone().invert())
+      const point = local.intersectPlane(
+        new THREE.Plane(new THREE.Vector3(0, 1, 0)),
+        new THREE.Vector3(),
+      )
+      return point ? { ...builder.desk, x: point.x, y: point.z } : null
+    },
+    pick(ray) {
+      if (!group.visible) return null
+      const hit = ray
+        .intersectObject(group)
+        .find(({ object }) => object instanceof THREE.Mesh && !object.material.transparent)
+      let obj = hit?.object
+      while (obj && obj !== group) {
+        if (obj.userData.toy) return obj.userData.toy
+        obj = obj.parent ?? undefined
+      }
+      return null
+    },
+    update({ toys, enabled, bounds, sheets, cellSize, maxAnisotropy, daylight, skyColor }) {
       group.visible = enabled
       if (!enabled || !bounds) return
 
@@ -91,6 +119,7 @@ export function createTableRoom(scene: THREE.Scene): TableRoom {
         builtKey = key
       }
 
+      builder?.animate(toys)
       builder?.setDaylight(daylight, skyColor)
       scene.fog?.color.copy(roomFogColor).multiplyScalar(0.3 + daylight * 0.7)
     },
@@ -102,6 +131,33 @@ export function createTableRoom(scene: THREE.Scene): TableRoom {
 }
 
 class RoomBuilder {
+  private readonly dice: THREE.Mesh[] = []
+  private needle!: THREE.Group
+  private shade!: THREE.MeshBasicMaterial
+  private glow!: THREE.MeshBasicMaterial
+
+  desk!: Desk
+  private compass!: THREE.Group
+
+  animate(frame: ToyFrame) {
+    const { lamp, needle } = frame
+    const compass = position(frame, this.desk, 'compass')
+    this.compass.position.set(compass.x, 0, compass.y)
+    this.shade.color.setHex(lamp ? 0xf0cf8e : 0x53422d)
+    this.glow.visible = lamp
+    this.needle.rotation.y = -needle
+    this.dice.forEach((mesh, i) => {
+      const item = i ? 'die2' : 'die1'
+      const { rotation, remaining: roll } = frame[item]
+      const p = position(frame, this.desk, item)
+      mesh.parent!.position.set(p.x, 0, p.y)
+      mesh.quaternion.copy(rotation)
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(mesh.quaternion.clone().invert())
+      mesh.position.y =
+        1.5 * up.manhattanLength() + 4 * roll * Math.abs(Math.sin(roll * Math.PI * 3))
+    })
+  }
+
   private readonly box = new THREE.BoxGeometry(1, 1, 1)
   private readonly plane = new THREE.PlaneGeometry(1, 1)
   private readonly geometries: THREE.BufferGeometry[] = [this.box, this.plane]
@@ -131,6 +187,7 @@ class RoomBuilder {
   }
 
   build(tw: number, th: number, sheets: Array<{ x: number; z: number; w: number; d: number }>) {
+    this.desk = { tw, th }
     this.buildRoom(tw + ROOM_MARGIN_X, th + ROOM_MARGIN_Y)
     this.buildRug(tw + 32, th + 28)
     this.buildTable(tw, th)
@@ -233,7 +290,10 @@ class RoomBuilder {
     this.shadow(shelf, 0, 0, 4, width + 14, depth + 14)
     this.addBox(shelf, width, height, 1, '#23160c', { y: height / 2, z: -depth / 2 + 0.5 })
     for (const side of [-1, 1]) {
-      this.addBox(shelf, 2, height, depth, '#4a2e1a', { x: (side * (width - 2)) / 2, y: height / 2 })
+      this.addBox(shelf, 2, height, depth, '#4a2e1a', {
+        x: (side * (width - 2)) / 2,
+        y: height / 2,
+      })
     }
 
     const rows = 5
@@ -310,7 +370,18 @@ class RoomBuilder {
 
   private buildTable(tw: number, th: number) {
     this.shadow(this.root, 4, FLOOR_Y + DECAL_STEP * 3, 5, tw * 2 + 34, th * 2 + 34)
-    this.addPlane(this.root, tw * 2, th * 2, this.wood(TABLE_WOOD, tw * 2, th * 2, 50), {
+    // Запекаем отделку в столешницу, не добавляя прозрачных слоёв под картой.
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(tw * 28)
+    canvas.height = Math.round(th * 28)
+    const ctx = canvas.getContext('2d')!
+    const tile = buildWoodTile(TABLE_WOOD, 700, hexToRgba)
+    ctx.fillStyle = ctx.createPattern(tile, 'repeat')!
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.translate(canvas.width / 2, canvas.height / 2)
+    ctx.scale(canvas.width / (2 * tw), canvas.height / (2 * th))
+    drawCommandDesk(ctx, tw, th, hexToRgba)
+    this.addPlane(this.root, tw * 2, th * 2, this.textured(canvas), {
       rx: -Math.PI / 2,
     })
     this.addBox(this.root, tw * 2, TABLE_THICKNESS, th * 2, '#5a3820', {
@@ -381,12 +452,13 @@ class RoomBuilder {
     this.buildScrolls(tw * 0.2, -z)
     if (th > 42) {
       this.buildCup(x, 0)
-      this.buildDice(-x, 0)
     }
+    this.buildDice()
   }
 
   private buildLamp(x: number, z: number) {
     const lamp = this.group(this.root, { x, z })
+    lamp.userData.toy = 'lamp'
     this.roundShadow(lamp, 0.8, 1, 16)
     this.addCylinder(lamp, 4.6, 5.2, 1.4, '#a98444', { y: 0.7 })
     this.addCylinder(lamp, 0.8, 1.4, 15, '#a98444', { y: 8 })
@@ -396,6 +468,7 @@ class RoomBuilder {
       side: THREE.DoubleSide,
       fog: false,
     })
+    this.shade = shade
     this.materials.push(shade)
     const geometry = this.geometry(new THREE.CylinderGeometry(3.6, 7.4, 8, 36, 1, true))
     const mesh = new THREE.Mesh(geometry, shade)
@@ -410,6 +483,7 @@ class RoomBuilder {
       blending: THREE.AdditiveBlending,
       fog: false,
     })
+    this.glow = glow
     this.materials.push(glow)
     // Пятно шире полей стола, поэтому вырезаем из него часть, лежащую на столе.
     const size = 46
@@ -454,6 +528,9 @@ class RoomBuilder {
 
   private buildCompass(x: number, z: number) {
     const compass = this.group(this.root, { x, z, ry: -0.4 })
+    this.compass = compass
+    compass.userData.toy = 'compass'
+    this.needle = this.group(compass, {})
     this.roundShadow(compass, 0.5, 0.6, 15)
     this.addCylinder(compass, 5.8, 5.8, 1.6, '#a98444', { y: 0.8 })
     this.addCylinder(compass, 4.9, 4.9, 0.1, '#e2d8bc', { y: 1.65 })
@@ -466,8 +543,8 @@ class RoomBuilder {
         ry: -angle,
       })
     }
-    this.addBox(compass, 0.8, 0.15, 3.5, '#8f3a34', { y: 1.95, z: -1.75 })
-    this.addBox(compass, 0.8, 0.15, 3.5, '#33415a', { y: 1.95, z: 1.75 })
+    this.addBox(this.needle, 0.8, 0.15, 3.5, '#8f3a34', { y: 1.95, z: -1.75 })
+    this.addBox(this.needle, 0.8, 0.15, 3.5, '#33415a', { y: 1.95, z: 1.75 })
     this.addCylinder(compass, 0.5, 0.5, 0.5, '#8d6b34', { y: 2 })
   }
 
@@ -523,7 +600,10 @@ class RoomBuilder {
   }
 
   private buildScrolls(x: number, z: number) {
-    for (const [dz, length, ry] of [[-2.2, 30, -0.04], [2.2, 25, 0.08]] as const) {
+    for (const [dz, length, ry] of [
+      [-2.2, 30, -0.04],
+      [2.2, 25, 0.08],
+    ] as const) {
       const scroll = this.group(this.root, { x, z: z + dz, ry })
       this.shadow(scroll, 0.3, 0, 0.5, length + 2, 5)
       this.addCylinder(scroll, 1.5, 1.5, length, '#cbbd96', { y: 1.5, rz: Math.PI / 2 })
@@ -546,17 +626,22 @@ class RoomBuilder {
     cup.add(handle)
   }
 
-  private buildDice(x: number, z: number) {
-    for (const [dx, dz, ry] of [[-2, -1.5, -0.3], [2.4, 1.6, 0.5]] as const) {
-      const die = this.group(this.root, { x: x + dx, z: z + dz, ry })
+  private buildDice() {
+    for (const [item, ry] of [
+      ['die1', -0.3],
+      ['die2', 0.5],
+    ] as const) {
+      const die = this.group(this.root, { ry })
       this.shadow(die, 0.3, 0, 0.4, 4.8, 4.8)
       const mesh = new THREE.Mesh(
         this.box,
         // Порядок граней BoxGeometry: +x, -x, +y, -y, +z, -z
-        [3, 4, 5, 2, 1, 6].map((pips) => this.textured(createDieFaceCanvas(pips))),
+        dieFaces.map((pips) => this.textured(createDieFaceCanvas(pips))),
       )
       mesh.scale.setScalar(3)
       mesh.position.y = 1.5
+      mesh.userData.toy = item
+      this.dice.push(mesh)
       die.add(mesh)
     }
   }
@@ -730,12 +815,7 @@ function createDieFaceCanvas(pips: number) {
   ctx.fillStyle = '#ded3b8'
   ctx.fillRect(0, 0, 64, 64)
   ctx.fillStyle = '#2a1f18'
-  const spots: Array<[number, number]> = []
-  if (pips % 2) spots.push([0, 0])
-  if (pips > 1) spots.push([-1, -1], [1, 1])
-  if (pips > 3) spots.push([-1, 1], [1, -1])
-  if (pips === 6) spots.push([-1, 0], [1, 0])
-  for (const [x, y] of spots) {
+  for (const [x, y] of dieSpots(pips)) {
     ctx.beginPath()
     ctx.arc(32 + x * 16, 32 + y * 16, 6, 0, Math.PI * 2)
     ctx.fill()

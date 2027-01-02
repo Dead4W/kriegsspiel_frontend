@@ -1,3 +1,4 @@
+import { bindTableDrag } from '@/engine/input/tableDrag'
 import * as THREE from 'three'
 import type { world } from '@/engine/world/world'
 import type { RenderSceneAssets } from '@/engine/orchestrators/renderOrchestrator'
@@ -97,6 +98,7 @@ export class threeRenderer {
   private unitsLayer: UnitsLayerRenderer | null = null
   private tableRoom: TableRoom = createTableRoom(this.scene)
   private groundBase: THREE.Mesh | null = null
+  private toys?: world['tableToys']
   private interiorEnabled = false
   private viewDistance = 1800
   private stage: RoomGameStage = RoomGameStage.PLANNING
@@ -230,7 +232,9 @@ export class threeRenderer {
     // Вода отражает небо, а не комнату, поэтому цвет забираем до подмены тумана.
     sunState.skyColor = sunState.skyColor.clone()
     if (this.groundBase) this.groundBase.visible = !this.interiorEnabled
+    this.toys = w.tableToys
     this.tableRoom.update({
+      toys: this.toys.frame(),
       enabled: this.interiorEnabled,
       bounds: this.sceneBounds,
       sheets: this.sceneZoneBounds,
@@ -261,6 +265,18 @@ export class threeRenderer {
     const { cssWidth, cssHeight, minimapWidth, minimapHeight, x, y } = this.resolveMinimapLayout()
 
     ctx.clearRect(0, 0, cssWidth, cssHeight)
+
+    if (this.pointerLocked && this.interiorEnabled) {
+      ctx.save()
+      ctx.beginPath()
+      ctx.arc(cssWidth / 2, cssHeight / 2, 2, 0, 2 * Math.PI)
+      ctx.fillStyle = '#fff4d8'
+      ctx.strokeStyle = '#241808'
+      ctx.lineWidth = 1
+      ctx.fill()
+      ctx.stroke()
+      ctx.restore()
+    }
 
     const minimapStaticCanvas = this.resolveMinimapStaticCanvas()
     if (minimapStaticCanvas) {
@@ -880,8 +896,29 @@ export class threeRenderer {
   }
 
   private bindInput() {
+    const aimRay = (event: PointerEvent) => {
+      const rect = this.canvas.getBoundingClientRect()
+      const aim = this.pointerLocked ? new THREE.Vector2() : new THREE.Vector2(
+        (event.clientX - rect.left) / rect.width * 2 - 1,
+        1 - (event.clientY - rect.top) / rect.height * 2,
+      )
+      const ray = new THREE.Raycaster()
+      ray.setFromCamera(aim, this.camera)
+      return ray
+    }
+    this.removeListeners.push(bindTableDrag(this.canvas, event => {
+      if (!this.interiorEnabled) return null
+      if (!this.pointerLocked) {
+        const { x,y,minimapWidth,minimapHeight } = this.resolveMinimapLayout()
+        const rect = this.canvas.getBoundingClientRect()
+        const dx = event.clientX - rect.left - x
+        const dy = event.clientY - rect.top - y
+        if (dx >= 0 && dx <= minimapWidth && dy >= 0 && dy <= minimapHeight) return null
+      }
+      return this.tableRoom.project(aimRay(event))
+    }, event => this.tableRoom.pick(aimRay(event)), () => this.toys))
     const onCanvasClick = (event: MouseEvent) => {
-      if (event.button === 0 && this.handleMinimapClick(event)) return
+      if (event.button === 0 && !this.pointerLocked && this.handleMinimapClick(event)) return
       const lockResult = this.canvas.requestPointerLock() as void | Promise<void>
       if (lockResult && typeof lockResult.catch === 'function') {
         void lockResult.catch(() => {

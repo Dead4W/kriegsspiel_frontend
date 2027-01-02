@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { getUnitTexture } from '@/engine/assets/textures'
 import { getUnitStringParam } from '@/engine/resourcePack/units'
+import { unitType as UnitType } from '@/engine/units/types'
 
 export type TeamId = 'red' | 'blue' | 'neutral' | string
 
@@ -126,6 +127,11 @@ export function getOrCreateUnitFlagTexture(
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
       ctx.fillText(icon, 64, 72)
+    }
+    if (unitType === UnitType.GENERAL) {
+      ctx.strokeStyle = '#ffd700'
+      ctx.lineWidth = 14
+      ctx.strokeRect(7, 7, 114, 114)
     }
     texture.needsUpdate = true
   }

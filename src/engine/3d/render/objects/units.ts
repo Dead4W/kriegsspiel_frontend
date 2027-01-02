@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { BaseUnit } from '@/engine/units/baseUnit'
+import { unitType as UnitType } from '@/engine/units/types'
 import { CLIENT_SETTING_KEYS } from '@/enums/clientSettingsKeys'
 import { ROOM_SETTING_KEYS } from '@/enums/roomSettingsKeys'
 import { isUnitFatigueShown } from '@/game/roomGuards'
@@ -31,6 +32,8 @@ import {
   resolveForestUnitWorldPosition,
   type ForestPlacementLookup,
 } from './units/forest'
+
+const GENERAL_FLAG_SCALE = 1.5
 
 type UnitRenderRecord = {
   group: THREE.Group
@@ -361,7 +364,15 @@ export class UnitsLayerRenderer {
     const waveSpeed = 10.5
     const wave = Math.sin(elapsedSeconds * waveSpeed + record.flagWavePhase)
     record.flagCloth.rotation.z = 0
-    record.flagCloth.position.y = record.baseFlagY + this.context.world.objectSize * 0.42
+    const isGeneral = record.unitType === UnitType.GENERAL
+    const flagScale = isGeneral ? GENERAL_FLAG_SCALE : 1
+    const flagHeight = record.flagCloth.geometry.parameters.height
+    record.flagCloth.scale.setScalar(flagScale)
+    // Generals' flags go over the others; the flag grows up, so it does not cover the bars.
+    record.flagCloth.renderOrder = isGeneral ? 81 : 80
+    record.flagCloth.position.y = record.baseFlagY
+      + this.context.world.objectSize * 0.42
+      + flagHeight * (flagScale - 1) * 0.5
     if (isRetreat) {
       for (let i = 0; i < record.retreatFlagCloths.length; i += 1) {
         const cloth = record.retreatFlagCloths[i]!

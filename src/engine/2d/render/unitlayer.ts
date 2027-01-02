@@ -46,6 +46,8 @@ import {formatHpLostShort} from "@/engine/units/hpHistory.ts";
 /** Used for enemy fire reported by an umpire that does not send intensity yet. */
 const DEFAULT_OBSERVED_INTENSITY = 0.5
 
+const GENERAL_FRAME_COLOR = '#ffd700'
+
 function hpGradientColor(hpRatio: number) {
   const clamped = Math.max(0, Math.min(1, hpRatio))
   const percent = Math.round(clamped * 100)
@@ -130,7 +132,11 @@ export class unitlayer {
     const units = w.units
       .list()
       // Draw from top to bottom so units lower on the map overlap units above them.
-      .sort((a, b) => a.pos.y - b.pos.y)
+      // Generals go last: nothing may cover them.
+      .sort((a, b) =>
+        Number(a.type === unitType.GENERAL) - Number(b.type === unitType.GENERAL)
+        || a.pos.y - b.pos.y
+      )
 
     if (settings[CLIENT_SETTING_KEYS.SHOW_UNIT_COMMANDS]) {
       const onlySelected =
@@ -241,13 +247,15 @@ export class unitlayer {
       const { r, g, b } = getTeamColor(unit.team)
       ctx.fillStyle = `rgba(${r},${g},${b},${unitOpacity})`
 
+      const isSelectedHere = unit.isSelected() && !unit.isFutureSelected()
+      const isFutureSelectedHere = unit.isSelected() && unit.isFutureSelected()
+      const isOutlined = isSelectedHere || this.remoteSelectionColors.has(unit.id)
       debugPerformance('drawUnitBody', () => {
         ctx.save()
-        this.drawUnitBody(ctx, cam, unit, p, wUnit, hUnit, unitOpacity, unit.angle)
+        this.drawUnitBody(ctx, cam, unit, p, wUnit, hUnit, unitOpacity, unit.angle, !isOutlined)
         ctx.restore()
         ctx.closePath()
       })
-      const isSelectedHere = unit.isSelected() && !unit.isFutureSelected()
       // Обводки не перекрываются: каждая следующая снаружи предыдущей.
       this.remoteSelectionColors.get(unit.id)?.forEach((color, index) => {
         ctx.save()
@@ -263,20 +271,26 @@ export class unitlayer {
           ctx.closePath()
         })
       }
+      if (unit.type === unitType.GENERAL) {
+        this.drawGeneralBadge(ctx, cam, unit, p, wUnit, hUnit, unitOpacity, unit.angle)
+      }
       if (futureP) {
         debugPerformance('drawFutureUnitBody', () => {
           ctx.save()
-          this.drawUnitBody(ctx, cam, unit, futureP, wUnit, hUnit, unitOpacity * 0.5, futureAngle)
+          this.drawUnitBody(ctx, cam, unit, futureP, wUnit, hUnit, unitOpacity * 0.5, futureAngle, !isFutureSelectedHere)
           ctx.restore()
           ctx.closePath()
         })
-        if (unit.isSelected() && unit.isFutureSelected()) {
+        if (isFutureSelectedHere) {
           debugPerformance('drawSelection', () => {
             ctx.save()
             this.drawSelection(ctx, cam, unit, futureP, wUnit, hUnit, futureAngle)
             ctx.restore()
             ctx.closePath()
           })
+        }
+        if (unit.type === unitType.GENERAL) {
+          this.drawGeneralBadge(ctx, cam, unit, futureP, wUnit, hUnit, unitOpacity * 0.5, futureAngle)
         }
       }
 
@@ -336,7 +350,9 @@ export class unitlayer {
     w: number,
     h: number,
     opacity: number,
-    angle: number
+    angle: number,
+    /** Off under a selection outline: the gold would drown its color. */
+    generalGlow: boolean
   ) {
     ctx.globalAlpha = opacity
 
@@ -364,6 +380,18 @@ export class unitlayer {
       ctx.fill()
       ctx.stroke()
     } else {
+      if (unit.type === unitType.GENERAL && generalGlow) {
+        ctx.save()
+        ctx.shadowColor = GENERAL_FRAME_COLOR
+        ctx.shadowBlur = Math.max(10, 12 * strokeScale)
+        ctx.setLineDash([])
+        ctx.strokeStyle = GENERAL_FRAME_COLOR
+        ctx.lineWidth = Math.max(2, 2 * strokeScale)
+        // One pass of the glow is too faint. Only the edge is painted, so the body keeps its opacity.
+        ctx.strokeRect(0, 0, w, h)
+        ctx.strokeRect(0, 0, w, h)
+        ctx.restore()
+      }
       ctx.fillRect(0, 0, w, h)
 
       const texture = unit.type ? getUnitTexture(unit.type) : null
@@ -383,10 +411,67 @@ export class unitlayer {
         }
       }
 
+      if (unit.type === unitType.GENERAL) {
+        // Inside the counter, so it does not mix with selection outlines around it.
+        // Never thinner than 2px to stay visible when zoomed out, but the team color must remain.
+        const frame = Math.min(Math.max(2, 2 * strokeScale), Math.min(w, h) / 4)
+        ctx.save()
+        ctx.setLineDash([])
+        ctx.strokeStyle = GENERAL_FRAME_COLOR
+        ctx.lineWidth = frame
+        ctx.strokeRect(frame / 2, frame / 2, w - frame, h - frame)
+        ctx.restore()
+      }
+
       ctx.strokeRect(0, 0, w, h)
     }
 
     ctx.globalAlpha = 1
+  }
+
+  /**
+   * Star on the corner of the counter; keeps a readable size when zoomed out.
+   * Drawn after the selection outline, which would cross it otherwise.
+   */
+  private drawGeneralBadge(
+    ctx: CanvasRenderingContext2D,
+    cam: world['camera'],
+    unit: BaseUnit,
+    p: vec2,
+    w: number,
+    h: number,
+    opacity: number,
+    angle: number
+  ) {
+    const radius = Math.max(7, 6 * cam.zoom * this.getUiScale())
+    ctx.save()
+    ctx.globalAlpha = opacity
+    ctx.translate(p.x, p.y)
+    ctx.rotate(angle)
+    ctx.translate(-w / 2, -h / 2)
+    // The origin is the corner of the counter; the star itself stays upright.
+    ctx.rotate(-angle)
+    ctx.setLineDash([])
+    ctx.lineWidth = Math.max(1, radius * 0.12)
+    ctx.strokeStyle = 'black'
+    ctx.fillStyle = GENERAL_FRAME_COLOR
+    ctx.beginPath()
+    ctx.arc(0, 0, radius, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+
+    // Contrast shade: the regular one is too pale on gold.
+    const { r: red, g: green, b: blue } = getTeamColor(unit.team, true)
+    ctx.fillStyle = `rgb(${red},${green},${blue})`
+    ctx.beginPath()
+    for (let i = 0; i < 10; i += 1) {
+      const r = radius * (i % 2 === 0 ? 0.78 : 0.32)
+      const a = -Math.PI / 2 + i * Math.PI / 5
+      ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r)
+    }
+    ctx.closePath()
+    ctx.fill()
+    ctx.restore()
   }
 
   // =============================
@@ -799,11 +884,13 @@ export class unitlayer {
     color: string = OWN_PLAYER_COLOR,
     ring = 0
   ) {
-    const uiScale = this.getUiScale()
-    const pad = (2 + ring * 3) * cam.zoom * uiScale
+    // The general stays noticeable when zoomed out, so its outline must too.
+    const minScale = unit.type === unitType.GENERAL ? 0.7 : 0
+    const scale = Math.max(minScale, cam.zoom * this.getUiScale())
+    const pad = (2 + ring * 3) * scale
 
     ctx.strokeStyle = color
-    ctx.lineWidth = 3 * cam.zoom * uiScale
+    ctx.lineWidth = 3 * scale
     ctx.setLineDash([])
     ctx.lineDashOffset = 0
 

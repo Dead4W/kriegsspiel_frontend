@@ -3,6 +3,7 @@
 - Server - backend rewritten from PHP (Laravel) to Rust
 - Orders - dragging a formation gives one smooth leg that keeps its shape and the angle of its units; ghosts can be dragged again before confirming
 - Orders - rotate a whole formation with the knob above the selected group or the wheel while dragging
+- Units - the general stands out: gold glow and a star badge on the 2D map, a larger gold-framed flag on the 3D map; drawn above other units
 
 [2026-12-29]
 - Formations - add camp (rest): 50% damage, x2 fatigue recovery that does not stack with houses; 30 minutes to enter or leave, moves wait in the queue, attacks do not

@@ -236,7 +236,7 @@ export class world {
 
   messages = new messageregistry()
 
-  tableToys = new TableToys()
+  tableToys = new TableToys(this.playback)
   cursor = new cursorregistry(this.playback)
 
   directViewObjects: Ref<DirectViewObjectState[]> = ref<DirectViewObjectState[]>([])
@@ -933,7 +933,7 @@ export class world {
     this.drags.clear()
     this.events.emit('changed', { reason: 'overlay' })
     // this.messages = new messageregistry()
-    this.tableToys = new TableToys()
+    this.tableToys = new TableToys(this.playback)
     this.cursor = new cursorregistry(this.playback)
     this.logs.value = []
   }

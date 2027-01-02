@@ -9,6 +9,7 @@ export function bindTableDrag(
   project: (event: PointerEvent) => Sample | null,
   pick: (event: PointerEvent, point: Sample) => Toy | null,
   state: () => TableToys | undefined,
+  trackCursor?: (event: PointerEvent) => void,
 ) {
   const lifecycle = new InputLifecycle()
   function begin(e: PointerEvent) {
@@ -23,6 +24,7 @@ export function bindTableDrag(
     }
     const frame = toys.frame()
     const origin = position(frame, start, item)
+    toys.beginDrag(item, origin)
     const obstacles = obstaclesFor(frame, start, item)
     let last = origin
     let time = e.timeStamp
@@ -85,6 +87,7 @@ export function bindTableDrag(
     (event: PointerEvent) => {
       if (!drag || drag.id !== event.pointerId) return
       event.stopImmediatePropagation()
+      trackCursor?.(event)
       drag.update(event)
     },
     true,
@@ -94,6 +97,7 @@ export function bindTableDrag(
     const active = drag
     drag = undefined
     event?.stopImmediatePropagation()
+    if (event?.type === 'pointerup') trackCursor?.(event)
     active.update(event?.type === 'pointerup' ? event : undefined, true)
     releasePointer(canvas, active.id)
     canvas.style.cursor = 'default'

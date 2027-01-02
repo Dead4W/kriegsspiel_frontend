@@ -1,10 +1,13 @@
+import { cursorregistry } from '../world/cursorregistry'
+import { playbackclock, PLAYBACK_MARGIN_MS } from '../world/playbackClock'
+import { Team } from '@/enums/teamKeys'
 import { dieFaces, dieRotation, visibleFaces } from '../world/dieRotation'
 import { position } from '../world/deskMotion'
 import { bindTableDrag } from '../input/tableDrag'
 import { bindPointer } from '../2d/input/pointer'
 import type { world } from '../world/world'
 import { CLIENT_SETTING_KEYS } from '@/enums/clientSettingsKeys'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { createTableRoom } from '../3d/render/tableRoom'
 import { TableToys, dieSpots } from '../world/tableToys'
@@ -37,7 +40,8 @@ describe('shared command desk', () => {
       bounds: { min: { x: 0, y: 0 }, max: { x: 1000, y: 800 } },
       screenToWorld: ({ x, y }: { x: number; y: number }) => ({ x: x - 200, y: y - 200 }),
     }
-    const unbind = bindPointer(canvas, { camera, tableToys } as unknown as world)
+    const cursor = new cursorregistry()
+    const unbind = bindPointer(canvas, { camera, tableToys, cursor } as unknown as world)
     let presses = 0
     canvas.addEventListener('pointerdown', () => presses++)
     const click = (x: number, y: number) => {
@@ -59,6 +63,65 @@ describe('shared command desk', () => {
     } finally {
       unbind()
       window.CLIENT_SETTINGS = settings
+    }
+  })
+
+  it('keeps the remote cursor and die together across drag packets and through release', () => {
+    const settings = window.CLIENT_SETTINGS
+    const player = window.PLAYER
+    window.CLIENT_SETTINGS = { ...settings, [CLIENT_SETTING_KEYS.SHOW_TABLE_INTERIOR]: true }
+    window.PLAYER = { name: 'alice', team: Team.RED }
+    let now = 0
+    const timer = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const canvas = document.createElement('canvas')
+    const camera = {
+      bounds: { min: { x: 0, y: 0 }, max: { x: 1000, y: 800 } },
+      screenToWorld: ({ x, y }: { x: number; y: number }) => ({ x: x - 200, y: y - 200 }),
+    }
+    const cursor = new cursorregistry()
+    const tableToys = new TableToys()
+    const unbind = bindPointer(canvas, { camera, cursor, tableToys } as unknown as world)
+    const clock = new playbackclock()
+    const receiver = new TableToys(clock)
+    const pointer = new cursorregistry(clock)
+    const send = (type: string, t: number) => {
+      now = t
+      const event = new MouseEvent(type, { clientX: 55, clientY: 585 - t })
+      Object.defineProperty(event, 'timeStamp', { value: t })
+      canvas.dispatchEvent(event)
+    }
+    const sync = (start: number) => {
+      const timeline = { id: 'alice', startedAt: 1000 + start, sentAt: 1000 + now }
+      const [action] = tableToys.takeOutgoing(start, timeline)
+      expect(action!.frames!.length).toBeGreaterThan(2)
+      const packet = cursor.takeMoveFrames(start, now)
+      expect(packet).not.toBeNull()
+      receiver.apply(action!, now)
+      pointer.upsertRemoteCursor({ ...packet!, timeline }, now)
+    }
+    function check(t: number) {
+      const at = 150 + PLAYBACK_MARGIN_MS + t
+      const die = receiver.frame(at).die1
+      expect(die.remaining).toBe(0)
+      expect(die.motion!.y).toBeCloseTo(-1.5 - t / 10)
+      expect(pointer.getRemoteCursors(at)[0]!.pos.y).toBeCloseTo(400 + 10 * die.motion!.y)
+    }
+    try {
+      send('pointerdown', 0)
+      for (const t of [0, 50, 100, 150]) send('pointermove', t)
+      sync(0)
+      check(25)
+      check(75)
+      for (const t of [200, 250]) send('pointermove', t)
+      send('pointerup', 300)
+      sync(150)
+      for (const t of [125, 149, 151, 175, 225, 275]) check(t)
+      expect(receiver.frame(150 + PLAYBACK_MARGIN_MS + 310).die1.remaining).toBeGreaterThan(0)
+    } finally {
+      unbind()
+      timer.mockRestore()
+      window.CLIENT_SETTINGS = settings
+      window.PLAYER = player
     }
   })
 
@@ -98,6 +161,48 @@ describe('shared command desk', () => {
       expect(b.frame(Infinity)).toEqual(a.frame(Infinity))
     } finally {
       unbind()
+    }
+  })
+
+  it('keeps the needle turning across rapid clicks within and between packets', () => {
+    let now = 0
+    const timer = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const sender = new TableToys()
+    const viewer = new TableToys()
+    const delay = 150 + PLAYBACK_MARGIN_MS
+    const click = (t: number) => {
+      now = t
+      const origin = { x: 62.5, y: 49.5 }
+      sender.beginDrag('compass', origin)
+      sender.play('compass', { ...origin, vx: 0, vy: 0 })
+    }
+    const sync = (t: number) => {
+      const [packet] = sender.takeOutgoing(t - 150, {
+        id: 'alice',
+        startedAt: 1000 + t - 150,
+        sentAt: 1000 + t,
+      })
+      viewer.apply(packet!, t)
+    }
+    try {
+      click(10)
+      click(90)
+      sync(150)
+      const expected = [20, 89, 90, 105].map((t) => sender.frame(t).needle)
+      expect([20, 89, 90, 105].map((t) => viewer.frame(t + delay).needle)).toEqual(expected)
+      const before = viewer.frame(300).needle
+      click(170)
+      click(230)
+      sync(300)
+      expect(viewer.frame(300).needle).toBeCloseTo(before)
+      for (const t of [170, 230]) {
+        const diff = viewer.frame(t + delay).needle - viewer.frame(t + delay - 1).needle
+        expect(Math.abs(Math.atan2(Math.sin(diff), Math.cos(diff)))).toBeLessThan(0.06)
+      }
+      expect(viewer.frame(500).needle).toBeCloseTo(sender.frame(500 - delay).needle)
+      expect(viewer.frame(230 + delay + 1500).needle).toBe(0)
+    } finally {
+      timer.mockRestore()
     }
   })
 

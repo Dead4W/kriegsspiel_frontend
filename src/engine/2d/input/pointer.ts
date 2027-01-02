@@ -79,6 +79,17 @@ export function bindPointer(canvas: HTMLCanvasElement, w: world) {
       },
       (_, point) => toyAt(w, point),
       () => w.tableToys,
+      (event) => {
+        // Захват предмета блокирует обработчики карты, но курсор продолжает движение.
+        const rect = canvas.getBoundingClientRect()
+        needUpdate = false
+        w.cursor.setCurrentPos(
+          w.camera.screenToWorld({
+            x: event.clientX - rect.left,
+            y: event.clientY - rect.top,
+          }),
+        )
+      },
     ),
   )
 

@@ -436,7 +436,7 @@ export class GameSocket {
       data: s,
     }))
 
-    for (const data of this.world.tableToys.takeOutgoing()) {
+    for (const data of this.world.tableToys.takeOutgoing(batchStart, timeline)) {
       messages.push({ type: 'table_action', data })
     }
     // Линейка зрителя остаётся локальной.

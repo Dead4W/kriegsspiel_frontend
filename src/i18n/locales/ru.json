@@ -679,6 +679,8 @@
       "smartPath": "Постройка пути по дорогам",
       "smartPathNeedObjectMap": "Нужна object map",
       "moveModeFormation": "Сохраняя формацию",
+      "formationRotation": "Поворот строя: {degrees}°",
+      "formationHint": "Тяните силуэт — сдвинуть, маркер ↻ — повернуть,\nПКМ — добавить точку",
       "moveModeColumn": "Колонной",
       "patrol": "Патруль",
       "apply": "Выполнить",

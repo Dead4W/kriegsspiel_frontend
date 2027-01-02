@@ -676,6 +676,8 @@
       "smartPath": "Build road path",
       "smartPathNeedObjectMap": "Object map required",
       "moveModeFormation": "Keep formation",
+      "formationRotation": "Formation turn: {degrees}°",
+      "formationHint": "Drag a ghost to move, the ↻ knob to rotate,\nRMB — add a point",
       "moveModeColumn": "Column",
       "patrol": "Patrol",
       "apply": "Apply",

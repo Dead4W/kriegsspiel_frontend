@@ -10,11 +10,9 @@ import {
   mergeColumnSegmentWithSmartPath,
   type ColumnPlanItem as ColumnAlgoPlanItem,
 } from "@/engine/units/formationMoveAlgorithms/columnAlgorithms";
-import {
-  getFormationReferenceAngle,
-  getFormationSegmentAngles,
-  getFormationTargetPoint,
-} from "@/engine/units/formationMoveAlgorithms/formationAlgorithms";
+import { getFormationTargetPoint } from "@/engine/units/formationMoveAlgorithms/formationAlgorithms";
+import { normalizeAngle } from "@/engine/math";
+import { getPlannedAngle } from "@/engine/units/plannedAngle";
 import {
   canPlayerUseDirectViewOrder,
   getUnitsEligibleForDirectViewOrder,
@@ -29,7 +27,6 @@ interface ApplyMoveOrderOptions {
   movingUnits: BaseUnit[];
   routeTargets: MoveRoutePoint[];
   plan: MovePlanItem[];
-  formationCenter: vec2 | null;
   formationOffsets: Record<string, vec2>;
   moveMode: MoveMode;
   smartPathEnabled: boolean;
@@ -52,7 +49,6 @@ export function applyMoveOrder(options: ApplyMoveOrderOptions): void {
     movingUnits,
     routeTargets,
     plan,
-    formationCenter,
     formationOffsets,
     moveMode,
     smartPathEnabled,
@@ -84,14 +80,13 @@ export function applyMoveOrder(options: ApplyMoveOrderOptions): void {
     startPos: item.startPos,
     orderIndex: item.orderIndex,
   }));
-  const formationSegmentAngles = getFormationSegmentAngles(formationCenter, routePoints, metersPerPixel, 8);
-  const formationRefAngle = getFormationReferenceAngle(formationSegmentAngles);
   const newCommands = new Map<uuid, BaseCommand<any, any>[]>();
 
   for (const { unit, orderIndex } of normalizedPlan) {
     let from = unit.pos;
     let needsPathToRoute = true;
     newCommands.set(unit.id, []);
+    const startAngle = shouldReplaceMoveCommands ? unit.angle : getPlannedAngle(unit);
 
     if (!shouldReplaceMoveCommands) {
       for (const command of unit.getCommands()) {
@@ -107,13 +102,7 @@ export function applyMoveOrder(options: ApplyMoveOrderOptions): void {
 
       if (moveMode === "formation" && formationOffsets[unit.id]) {
         segmentTargets = [
-          getFormationTargetPoint(
-            segIndex,
-            target.pos,
-            formationOffsets[unit.id]!,
-            formationSegmentAngles,
-            formationRefAngle
-          ),
+          getFormationTargetPoint(target.pos, formationOffsets[unit.id]!, target.rotation),
         ];
       } else if (moveMode === "column") {
         segmentTargets = getColumnPosition(
@@ -149,6 +138,9 @@ export function applyMoveOrder(options: ApplyMoveOrderOptions): void {
           abilities: selectedAbilities,
           segIndex,
           isPatrol,
+          ...(moveMode === "formation" && {
+            facing: normalizeAngle(startAngle + (target.rotation ?? 0)),
+          }),
         });
         newCommands.get(unit.id)!.push(command);
         from = to;

@@ -10,11 +10,9 @@ import {
   mergeColumnSegmentWithSmartPath,
   type ColumnPlanItem as ColumnAlgoPlanItem,
 } from "@/engine/units/formationMoveAlgorithms/columnAlgorithms";
-import {
-  getFormationReferenceAngle,
-  getFormationSegmentAngles,
-  getFormationTargetPoint,
-} from "@/engine/units/formationMoveAlgorithms/formationAlgorithms";
+import { getFormationTargetPoint } from "@/engine/units/formationMoveAlgorithms/formationAlgorithms";
+import { normalizeAngle } from "@/engine/math";
+import { getPlannedAngle, getTravelAngle } from "@/engine/units/plannedAngle";
 import type { MoveMode, MovePlanItem, MoveRoutePoint } from "./types";
 
 function shouldRenderMoveLine(
@@ -27,16 +25,6 @@ function shouldRenderMoveLine(
   return (segIndex ?? 0) === 0 || normalizedOrderIndex === 0 || isLastOrder;
 }
 
-function getFacingAngleFromSegment(from: vec2, to: vec2, fallback: number): number {
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  if (dx === 0 && dy === 0) return fallback;
-
-  const tau = Math.PI * 2;
-  const angle = Math.atan2(dy, dx) + Math.PI / 2;
-  return ((angle % tau) + tau) % tau;
-}
-
 function isSegmentLongEnoughMeters(from: vec2, to: vec2, metersPerPixel: number, minMeters = 30): boolean {
   const distMeters = Math.hypot(to.x - from.x, to.y - from.y) * metersPerPixel;
   return distMeters >= minMeters;
@@ -46,7 +34,6 @@ interface BuildMoveOverlayItemsOptions {
   movingUnits: BaseUnit[];
   targets: MoveRoutePoint[];
   plan: MovePlanItem[];
-  formationCenter: vec2 | null;
   formationOffsets: Record<string, vec2>;
   moveMode: MoveMode;
   metersPerPixel: number;
@@ -62,7 +49,6 @@ export function buildMoveOverlayItems(options: BuildMoveOverlayItemsOptions): Ov
     movingUnits,
     targets,
     plan,
-    formationCenter,
     formationOffsets,
     moveMode,
     metersPerPixel,
@@ -81,8 +67,6 @@ export function buildMoveOverlayItems(options: BuildMoveOverlayItemsOptions): Ov
     startPos: item.startPos,
     orderIndex: item.orderIndex,
   }));
-  const formationSegmentAngles = getFormationSegmentAngles(formationCenter, routePoints, metersPerPixel, 8);
-  const formationRefAngle = getFormationReferenceAngle(formationSegmentAngles);
 
   for (const { unit, orderIndex } of plan) {
     const lastPlanOrderIndex = plan.length - 1;
@@ -119,13 +103,7 @@ export function buildMoveOverlayItems(options: BuildMoveOverlayItemsOptions): Ov
 
       if (moveMode === "formation" && formationOffsets[unit.id]) {
         segmentTargets = [
-          getFormationTargetPoint(
-            segIndex,
-            target.pos,
-            formationOffsets[unit.id]!,
-            formationSegmentAngles,
-            formationRefAngle
-          ),
+          getFormationTargetPoint(target.pos, formationOffsets[unit.id]!, target.rotation),
         ];
       } else if (moveMode === "column") {
         segmentTargets = getColumnPosition(
@@ -172,9 +150,11 @@ export function buildMoveOverlayItems(options: BuildMoveOverlayItemsOptions): Ov
 
       if (segIndex === targets.length - 1) {
         const to = segmentTargets.length ? segmentTargets[segmentTargets.length - 1]! : unit.pos;
-        const previewAngle = lastMoveSegment
-          ? getFacingAngleFromSegment(lastMoveSegment.from, lastMoveSegment.to, unit.angle)
-          : unit.angle;
+        const startAngle = renderExistingMoveCommands ? getPlannedAngle(unit) : unit.angle;
+        const travelAngle = lastMoveSegment && getTravelAngle(lastMoveSegment.from, lastMoveSegment.to);
+        const previewAngle = moveMode === "formation"
+          ? normalizeAngle(startAngle + (target.rotation ?? 0))
+          : travelAngle ?? unit.angle;
         const { r, g, b } = getTeamColor(unit.team);
         const size = unitlayer.getWorldSize(unit.type, metersPerPixel, unitScale);
 

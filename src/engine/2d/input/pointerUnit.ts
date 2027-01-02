@@ -15,14 +15,45 @@ import { InputLifecycle } from '@/engine/input/lifecycle'
 import { capturePointer, releasePointer } from '@/engine/input/pointerCapture'
 import { canWriteGameState } from '@/game/roomGuards.ts'
 import { canPlayerMutateUnit, wouldPlanningMoveOverlap } from '@/game/planningSpawns'
-import { clamp } from '@/engine/math'
+import { add, centerOf, clamp, normalizeAngle, rotateVec2, sub } from '@/engine/math'
+import { getFormationDraft, pickFormationDraft, type FormationDraft } from '@/engine/2d/input/formationDraft'
+import {
+  drawRotationHandle,
+  getRotationHandle,
+  isRotationHandleHit,
+  type RotationHandle,
+} from '@/engine/2d/input/rotationHandle'
+import { rotateUnitsInPlace } from '@/game/unitRotation'
+
+const ROTATE_STEP = Math.PI / 32
+
+/** Below this the press is a click, not a drag */
+const DRAG_START_SCREEN_PX = 4
+
+type CommandDrag = {
+  /** Centre of the formation when it was grabbed */
+  center: vec2
+  isSingleUnit: boolean
+  /** An order already open in the panel is being adjusted */
+  isDraft: boolean
+  isStarted: boolean
+}
+
+type RotationDrag = {
+  center: vec2
+  cursorAngle: number
+  isOrder: boolean
+  /** Direct turn: done so far, and what the units had no room for yet */
+  turn: number
+  pendingTurn: number
+}
 
 export function bindUnitInteraction(
   canvas: HTMLCanvasElement,
   w: world
 ) {
   const lifecycle = new InputLifecycle()
-  let mode: 'idle' | 'drag' | 'select' | 'commandDrag' = 'idle'
+  let mode: 'idle' | 'drag' | 'select' | 'commandDrag' | 'rotate' = 'idle'
 
   let startWorld: vec2 | null = null
   let currentWorld: vec2 | null = null
@@ -36,8 +67,13 @@ export function bindUnitInteraction(
 
   // drag
   const dragOrigin = new Map<string, vec2>()
-  let commandDragPrepared = false
-  let commandDragLastRouteAnchor: vec2 | null = null
+  let dragCenter: vec2 = { x: 0, y: 0 }
+  let dragRotation = 0
+  let appliedDragRotation = 0
+  let commandDrag: CommandDrag | null = null
+  let rotationDrag: RotationDrag | null = null
+  let rotationHandle: RotationHandle | null = null
+  let handleCursor: 'grab' | 'grabbing' | null = null
 
   const unitPickRadius = (unit?: BaseUnit) => {
     const mapScale = Math.max(0.0001, Number(w.map.metersPerPixel) || 1) / 2
@@ -47,12 +83,11 @@ export function bindUnitInteraction(
       * (window.CLIENT_SETTINGS[CLIENT_SETTING_KEYS.SIZE_UNIT] ?? 1)
       / mapScale
   }
-  let commandDragHasInitialEmit = false
-  const COMMAND_DRAG_ROUTE_STEP_METERS = 45
 
   // screen coords
   let screenX = 0
   let screenY = 0
+  let startScreen: vec2 = { x: 0, y: 0 }
 
   let rafId: number | null = null
   let dirty = false
@@ -116,9 +151,99 @@ export function bindUnitInteraction(
     return nearestHouse?.center ?? pos
   }
 
-  function getCommandDragRouteStepPx() {
-    const metersPerPixel = Math.max(0.0001, Number(w.map.metersPerPixel) || 1)
-    return COMMAND_DRAG_ROUTE_STEP_METERS / metersPerPixel
+  function startCommandDrag(draft: FormationDraft | null, isFutureHit: boolean) {
+    const isPlayer = playerrIsAllowOrder()
+    const selected = w.units.getSelected()
+    const units = isPlayer ? getUnitsEligibleForDirectViewOrder(selected) : selected
+    // A player's order replaces the queue, so it starts from where the units
+    // are; the umpire's one is added after the moves of the grabbed ghosts.
+    const origins = units.map((u) => {
+      const isFromFuture = isPlayer ? isFutureHit : u.futureSelected
+      return isFromFuture ? (u.futurePos ?? u.pos) : u.pos
+    })
+    commandDrag = {
+      center: draft ? { ...draft.center } : centerOf(origins),
+      isSingleUnit: units.length === 1,
+      isDraft: draft != null,
+      isStarted: false,
+    }
+  }
+
+  /** The umpire's units grabbed by their bodies get a new route instead of a longer one. */
+  function resetMovesOfGrabbedUnits() {
+    if (playerrIsAllowOrder()) return
+    for (const u of w.units.getSelected()) {
+      if (u.futureSelected) continue
+      u.setCommands(u.getCommands().filter((cmd) => cmd.type !== UnitCommandTypes.Move))
+      u.futureSelected = true
+    }
+    // The order panel measures the formation from the planned positions.
+    w.events.emit('changed', { reason: 'select' })
+  }
+
+  /** One drag is one leg: the formation follows the cursor and is ordered as a whole. */
+  function updateCommandDrag(screen: vec2, isReleased = false) {
+    if (!commandDrag || !startWorld || !w.units.getSelected().length) return
+
+    if (!commandDrag.isStarted) {
+      if (Math.hypot(screen.x - startScreen.x, screen.y - startScreen.y) < DRAG_START_SCREEN_PX) return
+      beginCommandDrag(commandDrag)
+    }
+
+    const rawTarget = add(commandDrag.center, sub(w.camera.screenToWorld(screen), startWorld))
+    emitUnitCommandRequest({
+      command: UnitCommandTypes.Move,
+      move: {
+        pos: commandDrag.isSingleUnit ? resolveHouseMagnetTarget(rawTarget) : rawTarget,
+        append: false,
+        moveMode: 'formation',
+        openEnvMenu: false,
+        autoConfirm: isReleased && !commandDrag.isDraft && !playerrIsAllowOrder(),
+      },
+    })
+  }
+
+  function requestFormationRotation(delta: number) {
+    emitUnitCommandRequest({ command: UnitCommandTypes.Move, rotateFormationBy: delta })
+  }
+
+  function refreshRotationHandle() {
+    rotationHandle = getRotationHandle(w, rotationDrag?.turn)
+    drawRotationHandle(w, rotationHandle)
+    refreshHandleCursor()
+  }
+
+  /** Touches the cursor only on a change: the camera drag sets its own. */
+  function refreshHandleCursor() {
+    const isHovered = mode === 'idle'
+      && rotationHandle != null
+      && isRotationHandleHit(rotationHandle, w.camera.screenToWorld({ x: screenX, y: screenY }))
+    const next = mode === 'rotate' ? 'grabbing' : isHovered ? 'grab' : null
+    if (next === handleCursor) return
+    handleCursor = next
+    canvas.style.cursor = next ?? 'default'
+  }
+
+  function updateRotationDrag(drag: RotationDrag, cursor: vec2) {
+    const cursorAngle = Math.atan2(cursor.y - drag.center.y, cursor.x - drag.center.x)
+    const delta = normalizeAngle(cursorAngle - drag.cursorAngle + Math.PI) - Math.PI
+    drag.cursorAngle = cursorAngle
+    if (!delta) return
+
+    if (drag.isOrder) {
+      requestFormationRotation(delta)
+      return
+    }
+    drag.pendingTurn += delta
+    if (!rotateUnitsInPlace(w.units.getSelected(), drag.pendingTurn)) return
+    drag.turn += drag.pendingTurn
+    drag.pendingTurn = 0
+    w.events.emit('changed', { reason: 'unit' })
+  }
+
+  function beginCommandDrag(drag: CommandDrag) {
+    drag.isStarted = true
+    if (!drag.isDraft) resetMovesOfGrabbedUnits()
   }
 
   function tick() {
@@ -129,6 +254,11 @@ export function bindUnitInteraction(
     currentWorld = w.camera.screenToWorld({ x: screenX, y: screenY })
     if (!currentWorld) return
 
+    if (mode === 'rotate' && rotationDrag) {
+      updateRotationDrag(rotationDrag, currentWorld)
+      return
+    }
+
     // ===== DRAG =====
     if (mode === 'drag') {
       const dx = currentWorld.x - startWorld.x
@@ -136,10 +266,10 @@ export function bindUnitInteraction(
       const selected = w.units.getSelected()
       const moving = selected.filter((unit) => canPlayerMutateUnit(unit))
       const destinationOf = (unit: { id: string }) => {
-        const origin = dragOrigin.get(unit.id)!
+        const offset = rotateVec2(sub(dragOrigin.get(unit.id)!, dragCenter), dragRotation)
         return {
-          x: clamp(origin.x + dx, 0, w.map.width),
-          y: clamp(origin.y + dy, 0, w.map.height),
+          x: clamp(dragCenter.x + offset.x + dx, 0, w.map.width),
+          y: clamp(dragCenter.y + offset.y + dy, 0, w.map.height),
         }
       }
 
@@ -149,91 +279,27 @@ export function bindUnitInteraction(
       if (wouldPlanningMoveOverlap(moving, destinationOf)) return
 
       for (const u of selected) {
-        const origin = dragOrigin.get(u.id)!
         const from = u.pos
-        u.move({ x: origin.x + dx, y: origin.y + dy })
+        u.move(destinationOf(u))
         if (u.pos !== from) w.drags.record(u, from)
       }
 
-      w.events.emit('changed', { reason: 'drag' })
+      const turn = dragRotation - appliedDragRotation
+      if (turn) {
+        appliedDragRotation = dragRotation
+        for (const u of moving) {
+          u.angle = normalizeAngle(u.angle + turn)
+          u.setDirty()
+        }
+      }
+
+      w.events.emit('changed', { reason: turn ? 'unit' : 'drag' })
       return
     }
 
     // ===== COMMAND DRAG (admin war, hard mode off) =====
     if (mode === 'commandDrag') {
-      const dx = currentWorld.x - startWorld.x
-      const dy = currentWorld.y - startWorld.y
-      const dist = Math.hypot(dx, dy)
-
-      // don't open/refresh command for tiny movements
-      if (dist < 3) return
-
-      // Prepare once: if unit is NOT futureSelected, reset its Move chain.
-      // This must happen only when drag actually starts (dist>=3),
-      // otherwise a simple click would unexpectedly clear planned moves.
-      if (!commandDragPrepared) {
-        commandDragPrepared = true
-        for (const u of w.units.getSelected()) {
-          if (u.futureSelected) continue
-          const nonMove = u
-            .getCommands()
-            .filter((cmd) => cmd.type !== UnitCommandTypes.Move)
-          u.setCommands(nonMove)
-        }
-      }
-
-      const selected = w.units.getSelected()
-      if (!selected.length) return
-
-      // Drag semantics: translate whole selection (formation).
-      let cx = 0
-      let cy = 0
-      for (const u of selected) {
-        const origin = dragOrigin.get(u.id) ?? u.futurePos ?? u.pos
-        cx += origin.x
-        cy += origin.y
-        if (u.selected && !u.futureSelected) {
-          u.futureSelected = true;
-        }
-      }
-      const center = { x: cx / selected.length, y: cy / selected.length }
-      const rawTarget = { x: center.x + dx, y: center.y + dy }
-      const magneticTarget = selected.length === 1
-        ? resolveHouseMagnetTarget(rawTarget)
-        : rawTarget
-      const target = magneticTarget
-
-      let appendPoint = false
-      let shouldEmit = false
-      if (!commandDragLastRouteAnchor) {
-        commandDragLastRouteAnchor = { ...target }
-        shouldEmit = true
-      } else {
-        const toLast = Math.hypot(
-          target.x - commandDragLastRouteAnchor.x,
-          target.y - commandDragLastRouteAnchor.y
-        )
-        if (toLast >= getCommandDragRouteStepPx()) {
-          appendPoint = true
-          commandDragLastRouteAnchor = { ...target }
-          shouldEmit = true
-        } else if (!commandDragHasInitialEmit) {
-          shouldEmit = true
-        }
-      }
-
-      if (!shouldEmit) return
-      commandDragHasInitialEmit = true
-
-      emitUnitCommandRequest({
-        command: UnitCommandTypes.Move,
-        move: {
-          pos: target,
-          append: appendPoint,
-          moveMode: 'formation',
-          openEnvMenu: false,
-        },
-      })
+      updateCommandDrag({ x: screenX, y: screenY })
       return
     }
 
@@ -284,18 +350,21 @@ export function bindUnitInteraction(
     }
     screenX = e.clientX
     screenY = e.clientY
+    refreshHandleCursor()
     dirty = true
     requestTick()
   }
   lifecycle.listen(canvas, 'pointermove', onPointerMove)
 
   const offCamera = w.events.on('camera', () => {
+    refreshRotationHandle()
     dirty = true
     requestTick()
   })
   lifecycle.add(offCamera)
 
   const offChanged = w.events.on('changed', ({ reason }) => {
+    refreshRotationHandle()
     if (reason === 'camera') {
       dirty = true
       requestTick()
@@ -310,6 +379,39 @@ export function bindUnitInteraction(
       x: e.clientX,
       y: e.clientY,
     })
+
+    startScreen = { x: e.clientX, y: e.clientY }
+    screenX = e.clientX
+    screenY = e.clientY
+
+    // ===== ROTATION HANDLE =====
+    const handle = getRotationHandle(w)
+    if (handle && isRotationHandleHit(handle, worldPos)) {
+      mode = 'rotate'
+      startWorld = worldPos
+      rotationDrag = {
+        center: { ...handle.center },
+        cursorAngle: Math.atan2(worldPos.y - handle.center.y, worldPos.x - handle.center.x),
+        isOrder: getFormationDraft() != null || shouldDragAsCommand(),
+        turn: 0,
+        pendingTurn: 0,
+      }
+      refreshHandleCursor()
+      capturePointer(canvas, e.pointerId)
+      return
+    }
+
+    // ===== GHOST OF THE ORDER BEING PREPARED =====
+    const draft = e.ctrlKey || e.shiftKey || !canWriteGameState()
+      ? null
+      : pickFormationDraft(worldPos, unitPickRadius())
+    if (draft) {
+      mode = 'commandDrag'
+      startWorld = worldPos
+      startCommandDrag(draft, false)
+      capturePointer(canvas, e.pointerId)
+      return
+    }
 
     let hit = w.units.pickAt(
       worldPos,
@@ -367,16 +469,16 @@ export function bindUnitInteraction(
       }
       mode = isCommandDrag ? 'commandDrag' : 'drag'
       startWorld = worldPos
-      dragOrigin.clear()
-      commandDragPrepared = false
-      commandDragLastRouteAnchor = null
-      commandDragHasInitialEmit = false
-
-      for (const u of w.units.getSelected()) {
-        const origin = isCommandDrag
-          ? (u.futureSelected ? (u.futurePos ?? u.pos) : u.pos)
-          : u.pos
-        dragOrigin.set(u.id, { ...origin })
+      if (isCommandDrag) {
+        startCommandDrag(null, isFutureHit)
+      } else {
+        dragOrigin.clear()
+        for (const u of w.units.getSelected()) dragOrigin.set(u.id, { ...u.pos })
+        // Only the units that do move define the centre they turn around.
+        const moving = w.units.getSelected().filter((unit) => canPlayerMutateUnit(unit))
+        dragCenter = centerOf(moving.map((unit) => unit.pos))
+        dragRotation = 0
+        appliedDragRotation = 0
       }
 
       capturePointer(canvas, e.pointerId)
@@ -417,50 +519,8 @@ export function bindUnitInteraction(
       if (mode !== 'idle') cleanup(e.pointerId)
       return
     }
-    if (mode === 'commandDrag' && startWorld) {
-      const endWorld = w.camera.screenToWorld({ x: e.clientX, y: e.clientY })
-      const dx = endWorld.x - startWorld.x
-      const dy = endWorld.y - startWorld.y
-      const dist = Math.hypot(dx, dy)
-
-      const selected = w.units.getSelected()
-      // tiny movement = treat as click (no order)
-      if (selected.length && dist >= 3) {
-        if (!commandDragPrepared) {
-          commandDragPrepared = true
-          for (const u of selected) {
-            if (u.futureSelected) continue
-            const nonMove = u
-              .getCommands()
-              .filter((cmd) => cmd.type !== UnitCommandTypes.Move)
-            u.setCommands(nonMove)
-          }
-        }
-        let cx = 0
-        let cy = 0
-        for (const u of selected) {
-          const origin = dragOrigin.get(u.id) ?? u.futurePos ?? u.pos
-          cx += origin.x
-          cy += origin.y
-        }
-        const center = { x: cx / selected.length, y: cy / selected.length }
-        const rawTarget = { x: center.x + dx, y: center.y + dy }
-        const magneticTarget = selected.length === 1
-          ? resolveHouseMagnetTarget(rawTarget)
-          : rawTarget
-        const target = magneticTarget
-
-        emitUnitCommandRequest({
-          command: UnitCommandTypes.Move,
-          move: {
-            pos: target,
-            append: false,
-            moveMode: 'formation',
-            openEnvMenu: false,
-            autoConfirm: !playerrIsAllowOrder(),
-          },
-        })
-      }
+    if (mode === 'commandDrag') {
+      updateCommandDrag({ x: e.clientX, y: e.clientY }, true)
     }
     if (mode === 'select') {
       for (const u of w.units.list()) {
@@ -504,22 +564,24 @@ export function bindUnitInteraction(
   }
   lifecycle.listen(canvas, 'pointerleave', onPointerLeave)
 
-  const ROTATE_STEP = Math.PI / 32
+  /** The wheel turns whatever is being dragged: a unit or the whole formation. */
   function onWheel(e: WheelEvent) {
     if (!canWriteGameState()) return
     if (window.INPUT.IGNORE_UNIT_INTERACTION) return
     if (mode !== 'drag' && mode !== 'commandDrag') return
-    const selected = w.units.getSelected()
-    if (selected.length !== 1) return
-    if (window.PLAYER.team === Team.ADMIN && w.stage === RoomGameStage.WAR && !shiftKeyActive) return
+    // With Shift held some platforms scroll along X.
+    const scroll = e.deltaY || e.deltaX
+    if (!scroll) return
 
-    const u = selected[0]!
-    const delta = e.deltaY > 0 ? ROTATE_STEP : -ROTATE_STEP
-    const a = u.angle + delta
-    const tau = Math.PI * 2
-    u.angle = ((a % tau) + tau) % tau
-    u.setDirty()
-    w.events.emit('changed', { reason: 'unit' })
+    const delta = scroll > 0 ? ROTATE_STEP : -ROTATE_STEP
+    if (commandDrag) {
+      if (!commandDrag.isStarted) beginCommandDrag(commandDrag)
+      requestFormationRotation(delta)
+    } else {
+      dragRotation += delta
+    }
+    dirty = true
+    requestTick()
     e.preventDefault()
     e.stopPropagation()
   }
@@ -592,9 +654,8 @@ export function bindUnitInteraction(
      previewBaseSelection.clear()
      previewBaseFutureSelection.clear()
      dragOrigin.clear()
-     commandDragPrepared = false
-     commandDragLastRouteAnchor = null
-     commandDragHasInitialEmit = false
+     commandDrag = null
+     rotationDrag = null
      startWorld = null
      currentWorld = null
      dirty = false
@@ -641,6 +702,7 @@ export function bindUnitInteraction(
 
   return () => {
     cleanup()
+    w.overlay.clear('rotation')
     if (rafId != null) {
       cancelAnimationFrame(rafId)
       rafId = null

@@ -264,10 +264,25 @@ function isCommandDisabled(command: UnitCommandTypes): boolean {
   return false
 }
 
+/** Turns the formation in the open move order, or opens one that turns it on the spot. */
+async function rotateFormation(delta: number) {
+  if (!activeOrder.value) {
+    if (isCommandDisabled(UnitCommandTypes.Move)) return
+    open(UnitCommandTypes.Move)
+    await nextTick()
+  }
+  if (activeOrder.value === UnitCommandTypes.Move) moveRef.value?.rotateFormation?.(delta)
+}
+
 async function onCommandRequest(req: UnitCommandRequest) {
   if (!isAdmin.value && req.command !== UnitCommandTypes.Move) {
     const canUseDirectViewAttack = canUseDirectViewOrder.value && req.command === UnitCommandTypes.Attack
     if (!canUseDirectViewAttack) return
+  }
+
+  if ('rotateFormationBy' in req) {
+    await rotateFormation(req.rotateFormationBy)
+    return
   }
 
   // Allow live updates for active Move (drag preview)

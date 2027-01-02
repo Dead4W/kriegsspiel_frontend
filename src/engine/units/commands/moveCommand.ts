@@ -16,6 +16,8 @@ export interface MoveCommandState {
   uniqueId: uuid
   segIndex?: number
   isPatrol: boolean
+  /** Angle held on the way and on arrival; without it the unit faces its travel */
+  facing?: number
 }
 
 export class MoveCommand extends BaseCommand<

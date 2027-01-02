@@ -27,6 +27,11 @@ export type UnitCommandRequest =
       command: UnitCommandTypes.Move
       move: UnitCommandMoveRequest
     }
+  | {
+      command: UnitCommandTypes.Move
+      /** Turns the formation being ordered, or starts such an order on the spot */
+      rotateFormationBy: number
+    }
 
 export function emitUnitCommandRequest(req: UnitCommandRequest) {
   window.dispatchEvent(

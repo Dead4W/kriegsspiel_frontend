@@ -6,7 +6,7 @@ import type {OverlayItem} from "@/engine/types/overlayTypes.ts";
  * отрисовки. То, что имеет собственное состояние и синхронизируется (рисование,
  * линейки), живёт отдельно: world.paint, world.rulers.
  */
-const OVERLAY_CHANNELS = ['chat-route', 'command', 'selection'] as const
+const OVERLAY_CHANNELS = ['chat-route', 'command', 'rotation', 'selection'] as const
 
 export type OverlayChannel = typeof OVERLAY_CHANNELS[number]
 

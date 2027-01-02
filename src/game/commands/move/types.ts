@@ -7,6 +7,8 @@ export type MoveMode = "column" | "formation";
 export interface MoveRoutePoint {
   pos: vec2;
   modifier?: EnvironmentStateId | null;
+  /** Formation moves: turn of the whole formation at this point, radians */
+  rotation?: number;
 }
 
 export interface MovePlanItem {

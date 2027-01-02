@@ -29,3 +29,21 @@ export function normalize(v: vec2): vec2 {
 export function dot(a: vec2, b: vec2) {
   return a.x * b.x + a.y * b.y
 }
+
+/** Turns a vector around the origin; positive is clockwise on screen. */
+export function rotateVec2(v: vec2, angle: number): vec2 {
+  const c = Math.cos(angle)
+  const s = Math.sin(angle)
+  return { x: v.x * c - v.y * s, y: v.x * s + v.y * c }
+}
+
+export function centerOf(points: vec2[]): vec2 {
+  const sum = points.reduce((acc, point) => add(acc, point), { x: 0, y: 0 })
+  return mul(sum, 1 / Math.max(1, points.length))
+}
+
+/** Brings an angle into [0, 2π). */
+export function normalizeAngle(angle: number): number {
+  const tau = Math.PI * 2
+  return ((angle % tau) + tau) % tau
+}

@@ -11,6 +11,7 @@ import {
 } from "@/engine/units/autoAttackTargets.ts";
 import { type MoveCommandState } from "@/engine/units/commands/moveCommand.ts"; 
 import type { vec2 } from "@/engine/types.ts";
+import { getTravelAngle } from "@/engine/units/plannedAngle.ts";
 import { BaseUnit } from "@/engine/units/baseUnit.ts";
 import { processAiTriggers } from "@/game/ai/processAiTriggers.ts";
 import type { OutMessage } from "@/api/socket.ts";
@@ -60,16 +61,6 @@ function captureFatigueCommands(unit: UnitLike): FatigueCommandSnapshot {
     attackAbilityIds: getCommandAbilityIds(attackCommand),
     hadActiveAttack: Boolean(attackCommand),
   }
-}
-
-function setUnitAngleFromMoveVector(unit: { angle: number }, from: vec2, to: vec2) {
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  if (dx === 0 && dy === 0) return;
-
-  const tau = Math.PI * 2;
-  const angle = Math.atan2(dy, dx) + Math.PI / 2;
-  unit.angle = ((angle % tau) + tau) % tau;
 }
 
 type UnitMoveSortKey = {
@@ -457,7 +448,7 @@ export function processUnitCommands(worldInstance: world, dt: number) {
       const isFinishedAfterUpdate = cmd.isFinished(unit);
       if (isFinishedAfterUpdate && cmd.type === UnitCommandTypes.Move && moveStartPos) {
         const moveState = cmd.getState().state as MoveCommandState;
-        setUnitAngleFromMoveVector(unit, moveStartPos, moveState.target);
+        unit.angle = moveState.facing ?? getTravelAngle(moveStartPos, moveState.target) ?? unit.angle;
       }
 
       if (!isFinishedAfterUpdate) {

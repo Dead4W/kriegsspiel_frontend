@@ -916,7 +916,9 @@ export abstract class BaseUnit {
     }
 
     const firstMoveCommand = this.commands.find((cmd) => cmd.type === UnitCommandTypes.Move)
-    if (firstMoveCommand) {
+    if (firstMoveCommand?.state.facing != null) {
+      this.angle = firstMoveCommand.state.facing
+    } else if (firstMoveCommand) {
       this.rotateTowardsPoint(firstMoveCommand.state.target)
     }
   }

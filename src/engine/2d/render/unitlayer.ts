@@ -27,6 +27,7 @@ import {damageToIntensity, estimateAttackDamage} from "@/engine/units/attackInte
 import {isSuppressionShown} from "@/engine/units/suppression.ts";
 import {UnitCommandTypes} from "@/engine/units/enums/UnitCommandTypes.ts";
 import type {BaseUnit} from "@/engine/units/baseUnit.ts";
+import {getPlannedAngle} from "@/engine/units/plannedAngle.ts";
 import type {MoveCommandState} from "@/engine/units/commands/moveCommand.ts";
 import {AttackCommand, type AttackCommandState} from "@/engine/units/commands/attackCommand.ts";
 import {debugPerformance} from "@/engine/debugPerformance.ts";
@@ -235,7 +236,7 @@ export class unitlayer {
         (futureP != null && isScreenPointVisible(futureP.x, futureP.y, cam, cullMargin))
       if (!visible) return
 
-      const futureAngle = futureP ? this.getFutureAngle(unit) : unit.angle
+      const futureAngle = futureP ? getPlannedAngle(unit) : unit.angle
 
       const { r, g, b } = getTeamColor(unit.team)
       ctx.fillStyle = `rgba(${r},${g},${b},${unitOpacity})`
@@ -819,27 +820,5 @@ export class unitlayer {
     } else {
       ctx.strokeRect(-pad, -pad, w + pad * 2, h + pad * 2)
     }
-  }
-
-  private getFutureAngle(unit: BaseUnit): number {
-    let from = unit.pos
-    let to: vec2 | null = null
-
-    for (const cmd of unit.getCommands()) {
-      if (cmd.type !== UnitCommandTypes.Move) continue
-      const state = cmd.getState().state as MoveCommandState
-      if (to) from = to
-      to = state.target
-    }
-
-    if (!to) return unit.angle
-
-    const dx = to.x - from.x
-    const dy = to.y - from.y
-    if (dx === 0 && dy === 0) return unit.angle
-
-    const tau = Math.PI * 2
-    const angle = Math.atan2(dy, dx) + Math.PI / 2
-    return ((angle % tau) + tau) % tau
   }
 }

@@ -18,6 +18,9 @@ import {
   type EnvironmentStateId,
 } from "@/engine/resourcePack/environment";
 import { getColumnSegmentRoutePoints } from "@/engine/units/formationMoveAlgorithms/columnAlgorithms";
+import { getFormationTargetPoint } from "@/engine/units/formationMoveAlgorithms/formationAlgorithms";
+import { setFormationDraft } from "@/engine/2d/input/formationDraft";
+import { normalizeAngle } from "@/engine/math";
 import { isAdminTeam } from "@/game/roomGuards";
 import { groupUnitsByTypeAndTeam } from "@/game/commands/shared/groupUnitsByTypeAndTeam";
 import {
@@ -73,6 +76,7 @@ const smartPathEnabled = ref(false);
 const routeListRef = ref<HTMLElement | null>(null);
 
 const routeStartPos = computed<vec2 | null>(() => {
+  if (moveMode.value === "formation") return formationCenter.value;
   const unit = movingUnits.value[0];
   if (!unit) return null;
   if (ignoreExistingMoveCommandsForPreview.value) {
@@ -331,8 +335,32 @@ const formationOffsets = computed<Record<string, vec2>>(() =>
 
 const unitsGrouped = computed(() => groupUnitsByTypeAndTeam(movingUnits.value));
 
+const formationRotation = computed(() => targets.value[targets.value.length - 1]?.rotation ?? 0);
+const formationRotationDegrees = computed(() => Math.round(formationRotation.value * 180 / Math.PI));
+const canRotateFormation = computed(() => moveMode.value === "formation" && targets.value.length > 0);
+
+function setFormationRotation(rotation: number) {
+  const last = targets.value[targets.value.length - 1];
+  if (!last) return;
+  // Kept within half a turn either way, so the panel never shows 350°.
+  last.rotation = normalizeAngle(rotation + Math.PI) - Math.PI;
+  rebuildMoveOverlay();
+}
+
+/** Without a route yet the formation is ordered to turn where it stands. */
+function rotateFormation(delta: number) {
+  if (!targets.value.length) {
+    if (!formationCenter.value) return;
+    setMoveMode("formation");
+    targets.value = [{ pos: { ...formationCenter.value }, modifier: null }];
+  }
+  if (!canRotateFormation.value) return;
+  setFormationRotation(formationRotation.value + delta);
+}
+
 function applyContextTarget(pos: vec2, append: boolean) {
   if (!isPointInsideActiveZone(pos)) return;
+  const rotation = formationRotation.value;
   const nextTargets = buildContextRouteUpdate({
     mode: moveMode.value,
     pos,
@@ -344,6 +372,9 @@ function applyContextTarget(pos: vec2, append: boolean) {
     getSegmentRoutePoints,
     ignoreExistingMoveCommands: ignoreExistingMoveCommandsForPreview.value,
   });
+  if (moveMode.value === "formation" && nextTargets.length) {
+    nextTargets[nextTargets.length - 1]!.rotation = rotation;
+  }
   targets.value = nextTargets;
 
   if (append) {
@@ -373,12 +404,26 @@ function onPointerDown(event: PointerEvent) {
   }
 }
 
+function publishFormationDraft() {
+  const last = targets.value[targets.value.length - 1];
+  if (moveMode.value !== "formation" || !last) {
+    setFormationDraft(null);
+    return;
+  }
+  setFormationDraft({
+    center: { ...last.pos },
+    rotation: formationRotation.value,
+    ghosts: Object.values(formationOffsets.value).map((offset) =>
+      getFormationTargetPoint(last.pos, offset, last.rotation)
+    ),
+  });
+}
+
 function rebuildMoveOverlay() {
   const items = buildMoveOverlayItems({
     movingUnits: movingUnits.value as BaseUnit[],
     targets: targets.value,
     plan: movePlan.value,
-    formationCenter: formationCenter.value,
     formationOffsets: formationOffsets.value,
     moveMode: moveMode.value,
     metersPerPixel: window.ROOM_WORLD?.map?.metersPerPixel ?? 1,
@@ -389,6 +434,7 @@ function rebuildMoveOverlay() {
     renderExistingMoveCommands: !ignoreExistingMoveCommandsForPreview.value,
   });
 
+  publishFormationDraft();
   if (!items.length) {
     window.ROOM_WORLD.clearOverlay("command");
     return;
@@ -403,7 +449,6 @@ function confirm() {
     movingUnits: movingUnits.value as BaseUnit[],
     routeTargets: [...targets.value],
     plan: movePlan.value,
-    formationCenter: formationCenter.value,
     formationOffsets: formationOffsets.value,
     moveMode: moveMode.value,
     smartPathEnabled: smartPathEnabled.value,
@@ -436,6 +481,7 @@ function cleanup() {
   movingUnits.value = [];
   targets.value = [];
   isPatrol.value = false;
+  setFormationDraft(null);
   window.ROOM_WORLD.clearOverlay("command");
   emit("close");
 }
@@ -465,6 +511,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   unsubscribe?.();
+  setFormationDraft(null);
   movingUnits.value = [];
   targets.value = [];
   window.removeEventListener("pointerdown", onPointerDown);
@@ -482,6 +529,7 @@ defineExpose({
   applyContextTarget,
   setMoveMode,
   openEnvMenu,
+  rotateFormation,
 });
 </script>
 
@@ -521,6 +569,11 @@ defineExpose({
           {{ i + 1 }}: {{ fmtMeters(routeDistancesMeters[i] ?? 0) }}
           <GameIcon v-if="t.modifier" :icon="envIcon(t.modifier)" />
         </div>
+      </div>
+
+      <div v-if="canRotateFormation" class="hint">
+        {{ t('tools.command.formationRotation', { degrees: formationRotationDegrees }) }}<br>
+        {{ t('tools.command.formationHint') }}
       </div>
 
       <label v-if="isAdmin && hasObjectMap" class="smart-path-toggle">

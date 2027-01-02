@@ -19,14 +19,16 @@ Quick reference for core controls in a battle room.
 ## Movement and commands
 
 - **LMB + drag selected units** — move selected units (normal mode).
-- For the umpire during war stage, dragging can place move commands (depends on hard move behavior).
+- During war stage the umpire's drag gives a move order, **Shift + drag** moves units at once. A player's drag of DirectView units prepares an order, **E** confirms it.
+- The formation goes to its target in one leg, keeping its shape and the angle of its units. Ghosts of an unconfirmed order can be dragged further.
+- **RMB** while the order is open — add a route point.
 - **Delete** — remove selected units.
 
-## Unit rotation
+## Unit and formation rotation
 
 - **Shift + Q / E** — rotate selected unit left/right.
-- **Drag + mouse wheel** — rotate while dragging (with exactly one selected unit).
-- For umpire during war stage, wheel rotation while dragging uses **Shift + Drag + mouse wheel**.
+- **The ↻ knob above a selected group** — drag it to turn the whole formation. During war stage this is an order, **E** confirms it. In war a player can order only DirectView units.
+- **Drag + mouse wheel** — turn the unit or formation while dragging.
 
 ## UI hotkeys
 

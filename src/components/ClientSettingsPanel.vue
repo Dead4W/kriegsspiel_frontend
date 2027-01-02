@@ -165,6 +165,11 @@ const uiDef: ClientSettingsUiItem[] = [
   },
   {
     kind: 'checkbox',
+    key: CLIENT_SETTING_KEYS.SHOW_TABLE_INTERIOR,
+    labelI18nKey: 'client_settings.show_table_interior',
+  },
+  {
+    kind: 'checkbox',
     key: CLIENT_SETTING_KEYS.SHOW_HP_UNIT_ON_MAP,
     labelI18nKey: 'client_settings.show_hp_unit_on_map',
   },

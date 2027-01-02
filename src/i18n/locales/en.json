@@ -1000,6 +1000,7 @@
     "opacity_commands": "Command opacity",
     "size_unit": "Unit size",
     "show_grid": "Show grid on map",
+    "show_table_interior": "Show table and room around the map",
     "show_hp_unit_on_map": "Show unit HP on map",
     "show_unit_modificators": "Show icon modificators on unit",
     "show_unit_vision": "Show unit vision radius",

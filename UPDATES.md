@@ -1,4 +1,5 @@
 [2027-01-02]
+- 2D & 3D map - the map lies on a table in a room, can be turned off in the client settings
 - Server - backend rewritten from PHP (Laravel) to Rust
 - Orders - dragging a formation gives one smooth leg that keeps its shape and the angle of its units; ghosts can be dragged again before confirming
 - Orders - rotate a whole formation with the knob above the selected group or the wheel while dragging

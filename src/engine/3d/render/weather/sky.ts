@@ -8,6 +8,7 @@ export type SkyLayer = {
     daylight: number
     twilight: number
     weatherEffect: ResourcePackWeatherEffect | null
+    visible: boolean
   }): void
   dispose(): void
 }
@@ -99,7 +100,8 @@ export function createSkyLayer(scene: THREE.Scene): SkyLayer {
   const horizonSampleY = 0.5
 
   return {
-    update({ camera, sunPosition, daylight, twilight, weatherEffect }) {
+    update({ camera, sunPosition, daylight, twilight, weatherEffect, visible }) {
+      dome.visible = visible
       const domeRadius = Math.max(400, camera.far * 0.9)
       dome.scale.setScalar(domeRadius)
       dome.position.copy(camera.position)

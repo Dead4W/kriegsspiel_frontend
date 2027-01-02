@@ -39,6 +39,8 @@ import {
   getSceneZoneBounds,
   type SceneBounds,
 } from './activeZone'
+import { createTableRoom, type TableRoom } from './tableRoom'
+import { isTableInteriorEnabled } from '@/engine/tableRoom'
 import { RoomGameStage } from '@/enums/roomStage'
 
 export type ThreeCameraState = {
@@ -56,6 +58,8 @@ export class threeRenderer {
   // Push fog onset farther so mid-range visibility stays clear.
   private static readonly FOG_NEAR_FACTOR = 2.0
   private static readonly FOG_FAR_FACTOR = 2.5
+  private static readonly INTERIOR_FOG_NEAR_MAP_FACTOR = 0.5
+  private static readonly INTERIOR_FOG_FAR_MAP_FACTOR = 2.6
   private static readonly CAMERA_SPEED_NEAR_MULTIPLIER = 0.3
   private static readonly CAMERA_SPEED_FAR_MULTIPLIER = 1.9
   private static readonly MINIMAP_TOP_MARGIN = 14
@@ -91,6 +95,9 @@ export class threeRenderer {
   private cloudyWeatherLayer: CloudyWeatherLayer = createCloudyWeatherLayer(this.scene)
   private skyLayer: SkyLayer = createSkyLayer(this.scene)
   private unitsLayer: UnitsLayerRenderer | null = null
+  private tableRoom: TableRoom = createTableRoom(this.scene)
+  private groundBase: THREE.Mesh | null = null
+  private interiorEnabled = false
   private viewDistance = 1800
   private stage: RoomGameStage = RoomGameStage.PLANNING
   // Подпись зон, по которой собрана сцена: расходится — пересобираем.
@@ -208,14 +215,30 @@ export class threeRenderer {
       camera: this.camera,
     })
     const weatherEffect = getWeatherEffect(w.weather.value)
+    // Пока сцена не собрана, размеров стола ещё нет.
+    this.interiorEnabled = isTableInteriorEnabled() && this.sceneBounds !== null
+    // До неба: размер купола считается от дальней плоскости камеры.
+    this.updateVisibilityRanges()
     this.skyLayer.update({
       camera: this.camera,
       sunPosition: sunState.sunPosition,
       daylight: sunState.daylight,
       twilight: sunState.twilight,
       weatherEffect,
+      visible: !this.interiorEnabled,
     })
-    this.updateVisibilityRanges()
+    // Вода отражает небо, а не комнату, поэтому цвет забираем до подмены тумана.
+    sunState.skyColor = sunState.skyColor.clone()
+    if (this.groundBase) this.groundBase.visible = !this.interiorEnabled
+    this.tableRoom.update({
+      enabled: this.interiorEnabled,
+      bounds: this.sceneBounds,
+      sheets: this.sceneZoneBounds,
+      cellSize: this.metersPerPixel,
+      maxAnisotropy: this.renderer.capabilities.getMaxAnisotropy(),
+      daylight: sunState.daylight,
+      skyColor: sunState.skyColor,
+    })
     this.applyRadialFogToSceneMaterials()
     this.waterUpdater?.(elapsed, this.camera, sunState)
     this.unitsLayer?.update(w.units.list(), elapsed, delta, this.camera)
@@ -225,7 +248,8 @@ export class threeRenderer {
     this.cloudyWeatherLayer.update({
       camera: this.camera,
       elapsedSeconds: elapsed,
-      enabled: weatherShadersEnabled && weatherEffect?.type === 'clouds',
+      // Облака рисуются поверх всего на куполе неба, в комнате его нет.
+      enabled: weatherShadersEnabled && weatherEffect?.type === 'clouds' && !this.interiorEnabled,
       daylight: sunState.daylight,
     })
     this.renderer.render(this.scene, this.camera)
@@ -293,6 +317,7 @@ export class threeRenderer {
     this.renderer.dispose()
     this.skyLayer.dispose()
     this.cloudyWeatherLayer.dispose()
+    this.tableRoom.dispose()
     this.clearObjects()
     this.waterUpdater = null
     this.parsedMask = null
@@ -448,7 +473,7 @@ export class threeRenderer {
 
     this.unitsLayer = createUnitsLayer(context)
 
-    makeGround(context, this.sceneZoneBounds)
+    this.groundBase = makeGround(context, this.sceneZoneBounds)
     await this.yieldToMainThread()
 
     const layerSamplingSteps: Record<string, number> = {
@@ -750,6 +775,7 @@ export class threeRenderer {
       else mat?.dispose()
     }
     this.objectsGroup.clear()
+    this.groundBase = null
   }
 
   private resolveMinimapStaticCanvas() {
@@ -1007,8 +1033,14 @@ export class threeRenderer {
   }
 
   private updateVisibilityRanges() {
-    const fogGroundFar = this.viewDistance * threeRenderer.FOG_FAR_FACTOR
-    const fogGroundNear = this.viewDistance * threeRenderer.FOG_NEAR_FACTOR
+    // В комнате горизонта нет: карту должно быть видно до самого края стола.
+    const mapSide = this.resolveLargestSceneSideMeters()
+    const fogGroundFar = this.interiorEnabled
+      ? mapSide * threeRenderer.INTERIOR_FOG_FAR_MAP_FACTOR
+      : this.viewDistance * threeRenderer.FOG_FAR_FACTOR
+    const fogGroundNear = this.interiorEnabled
+      ? mapSide * threeRenderer.INTERIOR_FOG_NEAR_MAP_FACTOR
+      : this.viewDistance * threeRenderer.FOG_NEAR_FACTOR
     // Radial fog uses view-space distance directly, so keep fog radii fixed in world meters.
     const fogFar = fogGroundFar
     const fogNear = fogGroundNear
@@ -1020,6 +1052,9 @@ export class threeRenderer {
     // and let fog define the practical render distance uniformly.
     const cornerFarMultiplier = Math.sqrt(1 + tanHalfHorizontal ** 2 + tanHalfVertical ** 2)
     this.camera.far = Math.max(this.viewDistance * 4, fogFar * cornerFarMultiplier * 1.05)
+    if (this.interiorEnabled) {
+      this.camera.far = Math.max(this.camera.far, mapSide * 5 + this.camera.position.y * 2)
+    }
     this.camera.updateProjectionMatrix()
     if (this.scene.fog instanceof THREE.Fog) {
       // Keep ground-plane visibility stable when camera changes altitude.

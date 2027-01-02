@@ -57,6 +57,9 @@ export const CLIENT_SETTING_KEYS = {
   // Показывать координатную сетку на карте
   SHOW_GRID: 'showGrid',
 
+  // Стол и кабинет вокруг карты (2D и 3D)
+  SHOW_TABLE_INTERIOR: 'showTableInterior',
+
   // Показать карту лесов
   SHOW_FOREST_MAP: 'showForestMap',
 
@@ -174,6 +177,7 @@ function getDefaultSettings(): Partial<Record<ClientSettingKey, any>> {
     [CLIENT_SETTING_KEYS.SHOW_UNIT_VISION_FOREST_RAYCAST]: true,
     [CLIENT_SETTING_KEYS.SHOW_UNIT_MODIFICATORS]: true,
     [CLIENT_SETTING_KEYS.SHOW_GRID]: true,
+    [CLIENT_SETTING_KEYS.SHOW_TABLE_INTERIOR]: true,
     [CLIENT_SETTING_KEYS.SHOW_FOREST_MAP]: false,
     [CLIENT_SETTING_KEYS.SHOW_OBJECT_MAP]: false,
     [CLIENT_SETTING_KEYS.SHOW_HEIGHT_MAP]: false,

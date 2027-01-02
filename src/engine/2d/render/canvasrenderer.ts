@@ -11,6 +11,8 @@ import {WeatherLayer} from "@/engine/2d/render/weatherlayer.ts";
 import {PaintLayer} from "@/engine/2d/render/paintlayer.ts";
 import type { RenderSceneAssets } from '@/engine/orchestrators/renderOrchestrator'
 import { applyActiveZoneClip, buildActiveZoneClipPath, drawBackdrop } from '@/engine/2d/render/activeZoneClip'
+import { buildMapSheetClipPath, TableInterior } from '@/engine/2d/render/tableInterior'
+import { isTableInteriorEnabled } from '@/engine/tableRoom'
 
 export class canvasrenderer {
   private canvas: HTMLCanvasElement
@@ -19,6 +21,7 @@ export class canvasrenderer {
   private overlayCanvas: HTMLCanvasElement
   private overlayCtx: CanvasRenderingContext2D
 
+  private interior = new TableInterior()
   private map = new maplayer()
   private grid = new GridLayer()
   private units = new unitlayer()
@@ -85,6 +88,12 @@ export class canvasrenderer {
         // кладём фон — иначе там будет просвечивать страница.
         drawBackdrop(this.ctx, w)
       })
+      const interiorEnabled = isTableInteriorEnabled()
+      if (interiorEnabled) {
+        debugPerformance('interior.draw', () => {
+          this.interior.draw(this.ctx, w)
+        })
+      }
       // базовые параметры текста
       this.ctx.font = '12px system-ui'
       this.ctx.textBaseline = 'top'
@@ -93,11 +102,15 @@ export class canvasrenderer {
       // продолжают рисовать в мировых координатах и ничего не знают о зонах.
       this.activeZoneClipPath = buildActiveZoneClipPath(w)
       const releaseClip = applyActiveZoneClip(this.ctx, this.activeZoneClipPath)
+      // Туман и погода красят весь экран, стол под них попадать не должен.
+      const sheetClipPath = interiorEnabled ? buildMapSheetClipPath(w.camera) : null
 
       try {
         // слои
         debugPerformance('map.draw', () => {
+          const releaseSheetClip = applyActiveZoneClip(this.ctx, sheetClipPath)
           this.map.draw(this.ctx, w)
+          releaseSheetClip()
         })
         debugPerformance('grid.draw', () => {
           this.grid.draw(this.ctx, w)
@@ -106,7 +119,9 @@ export class canvasrenderer {
           this.paint.draw(this.ctx, w)
         })
         debugPerformance('weather.draw', () => {
+          const releaseSheetClip = applyActiveZoneClip(this.ctx, sheetClipPath)
           this.weather.draw(this.ctx, w)
+          releaseSheetClip()
         })
         debugPerformance('units.draw', () => {
           this.units.draw(this.ctx, w)

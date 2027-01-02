@@ -61,10 +61,11 @@ function unionBounds(zones: GroundBounds[]): GroundBounds {
 /**
  * Земля строится по кускам: без активных зон это одна плоскость на всю карту,
  * с зонами — по плоскости на зону, чтобы между ними ничего не просвечивало.
+ * Возвращает подложку до горизонта: в интерьере вместо неё стоит стол.
  */
-export function makeGround(context: WorldRenderContext, zones: GroundBounds[]) {
+export function makeGround(context: WorldRenderContext, zones: GroundBounds[]): THREE.Mesh | null {
   const { scene, renderer, world } = context
-  if (!zones.length) return
+  if (!zones.length) return null
 
   const grassTexture = createGrassTexture()
   if (grassTexture) {
@@ -133,5 +134,6 @@ export function makeGround(context: WorldRenderContext, zones: GroundBounds[]) {
     (bounds.minZ + bounds.maxZ) / 2
   )
   scene.add(base)
+  return base
 }
 

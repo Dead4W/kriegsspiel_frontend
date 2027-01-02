@@ -93,7 +93,7 @@ function random(seed: number, shot: number, salt: number): number {
  * Color that the dark theme filter, `invert(1) hue-rotate(180deg)`, turns back
  * into the given one. The filter is its own inverse, so this just applies it.
  */
-function invertForFilter({ r, g, b }: Rgb): Rgb {
+export function invertForFilter({ r, g, b }: Rgb): Rgb {
   const [ir, ig, ib] = [255 - r, 255 - g, 255 - b]
   const channel = (v: number) => Math.round(Math.min(255, Math.max(0, v)))
   return {
